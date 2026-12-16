@@ -14,10 +14,13 @@
 
 ## 怎麼玩
 
-1. 按 **Code → Download ZIP** 下載，解壓縮。
-2. 用電腦的 Chrome 或 Edge 打開 `index.html`，不用安裝。
-3. 打開設定的「AI 連線」，選服務、貼上你自己的 API 金鑰，按「連線」後選模型。
-4. 建立角色，開始第一幕。
+**直接玩：<https://haiistarmaker.github.io/official/>**
+
+1. 用 Chrome 或 Edge 打開上面的網址，不用下載或安裝。
+2. 打開設定的「AI 連線」，選服務、貼上你自己的 API 金鑰，按「連線」後選模型。
+3. 建立角色，開始第一幕。
+
+想在自己的電腦上玩，可以按 **Code → Download ZIP**，解壓縮後打開 `index.html`。網頁版和下載版的存檔不會互通。
 
 ## AI 金鑰
 
