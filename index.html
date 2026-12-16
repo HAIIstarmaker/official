@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-skin="a">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STAR MAKER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Unbounded:wght@500;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/palettes.css">
+<style>
+/* ---------- 封面 ---------- */
+#starfield{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+html[data-skin="c"] #starfield{display:none}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:0 16px 120px}
+.cover{min-height:92vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px;padding-top:40px}
+.cover .kicker{font-family:var(--font-display);font-size:11px;letter-spacing:.42em;color:var(--muted);border:1px solid var(--line);padding:8px 16px;border-radius:999px;opacity:0;animation:rise .9s .2s ease forwards}
+@media (max-width:480px){.cover .kicker{letter-spacing:.22em;font-size:10px;white-space:nowrap;padding:7px 12px}}
+.cover h1{font-family:var(--font-display);font-weight:700;font-size:clamp(40px,11vw,80px);letter-spacing:.04em;margin:0;line-height:1.05;opacity:0;
+  background:linear-gradient(100deg,var(--accent) 0%,#fff 40%,var(--accent-2) 60%,var(--accent) 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:rise 1s .45s ease forwards, shine 6s 1.6s linear infinite}
+html[data-skin="c"] .cover h1{background:none;color:#111;text-shadow:5px 5px 0 var(--accent)}
+.cover .zh{font-size:18px;letter-spacing:.5em;margin-right:-.5em;opacity:0;animation:rise .9s .75s ease forwards}
+.cover .rule{width:80px;height:1px;background:linear-gradient(90deg,transparent,var(--accent),transparent);opacity:0;animation:rise .9s .9s ease forwards}
+.cover .sub{color:var(--muted);font-size:14px;opacity:0;animation:rise .9s 1.05s ease forwards;max-width:26em}
+.cover .cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;opacity:0;animation:rise .9s 1.25s ease forwards}
+.cover .cta .btn{font-size:15px;padding:12px 30px;letter-spacing:.2em}
+.cover .cta{max-width:100%}
+.cover .continue-tip{flex:0 0 100%;min-width:0;box-sizing:border-box;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font-size:12px;line-height:1.5;letter-spacing:normal;overflow-wrap:anywhere;visibility:hidden}
+#btn-continue[hidden]+.continue-tip{display:none}
+#btn-continue:not([hidden]):hover+.continue-tip,#btn-continue:not([hidden]):focus-visible+.continue-tip{visibility:visible}
+@media (hover:none){#btn-continue:not([hidden])+.continue-tip{visibility:visible}}
+.cover .cta .btn-primary{box-shadow:0 0 30px rgba(143,211,255,.35)}
+.cover .scroll-hint{margin-top:18px;font-size:12px;color:var(--muted);letter-spacing:.2em;opacity:0;animation:rise .9s 1.5s ease forwards, bob 2.4s 2.4s ease-in-out infinite}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes shine{from{background-position:100% 0}to{background-position:-150% 0}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(6px)}}
+html.reduce-motion .cover *{opacity:1!important}
+@media (prefers-reduced-motion:reduce){.cover *{opacity:1!important}}
+
+.tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:8px;position:sticky;top:10px;z-index:5;margin-bottom:18px}
+.tab{border:none;background:transparent;padding:8px 16px;border-radius:999px;cursor:pointer;color:var(--muted);font-size:14px;letter-spacing:.08em}
+.tab[aria-selected="true"]{background:var(--hl);color:var(--fg)}
+.intro-sec{padding:24px 22px;margin-bottom:16px;animation:rise .45s ease}
+.sec-title{text-align:center;margin-bottom:18px}
+.sec-title h2{margin:0;font-size:22px;letter-spacing:.12em}
+.sec-title .en{font-family:var(--font-display);font-size:10px;letter-spacing:.38em;color:var(--muted);margin-top:4px}
+.intro-sec p{margin:0 0 10px}
+.feature-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.feature{border:1px solid var(--line);border-radius:12px;padding:14px;background:rgba(255,255,255,.03)}
+.feature h3{margin:0 0 6px;font-size:15px;color:var(--accent)}
+.feature p{font-size:13.5px;color:var(--muted);margin:0}
+.char-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-bottom:14px}
+.char-card{border:1px solid var(--line);border-radius:14px;padding:16px;background:rgba(255,255,255,.03);display:flex;gap:14px;align-items:flex-start;animation:rise .35s ease}
+.char-avatar{width:56px;height:56px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:700;font-size:20px;color:var(--on-accent);background:linear-gradient(135deg,var(--accent),var(--accent-2))}
+.char-avatar img{width:100%;height:100%;border-radius:inherit;object-fit:cover}
+.char-card h3{margin:0;font-size:18px}
+.char-card .meta{color:var(--muted);font-size:13px;margin:2px 0 8px}
+.tagline{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--accent)}
+.guide-list{margin:0;padding-left:1.3em}
+.guide-list li{margin-bottom:8px}
+.guide-list b{color:var(--accent)}
+
+/* ---------- 開局設定 ---------- */
+.setup-top{display:flex;align-items:center;gap:10px;min-height:76px;padding:18px 56px 26px 0;box-sizing:border-box}
+.brand{border:0;padding:0;font-family:var(--font-display);font-size:18px;letter-spacing:.04em;cursor:pointer}
+.brand:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.steps{display:flex;gap:4px;padding:6px;margin-bottom:16px;overflow-x:auto}
+.step-dot{flex:1;min-width:62px;border:none;background:transparent;cursor:pointer;padding:8px 4px;border-radius:10px;color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.step-dot .n{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-family:var(--font-display)}
+.step-dot.done .n{background:var(--hl);border-color:var(--accent);color:var(--accent)}
+.step-dot[aria-current="step"]{color:var(--fg)}
+.step-dot[aria-current="step"] .n{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--on-accent);border:none}
+.step{padding:22px 20px;animation:rise .35s ease}
+.step-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.step-head h2{margin:0;font-size:20px}
+.step-head p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.bulk{display:flex;gap:6px;flex:none}
+.field{padding:14px 0;border-top:1px solid var(--line-soft)}
+.field:first-of-type{border-top:none}
+.field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.field-name{font-weight:700;font-size:14.5px}
+.field-name small{font-weight:400;color:var(--muted);margin-left:6px;font-size:12px}
+.field-tools{display:flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px;flex:none}
+.icon-btn{border:none;background:transparent;cursor:pointer;width:32px;height:28px;border-radius:999px;font-size:15px;line-height:1}
+.icon-btn:hover{background:var(--surface-2)}
+.chip.custom{border-style:dashed}
+.foldable-chips{align-items:flex-start}
+.custom-in{border:1px dashed var(--line);background:transparent;color:var(--fg);padding:6px 14px;border-radius:999px;font-size:13.5px;min-width:180px;flex:1;max-width:280px}
+.custom-in::placeholder{color:var(--muted)}
+.custom-in:focus{outline:none;border-color:var(--accent)}
+.flash{animation:flash .5s ease}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(143,211,255,.6)}100%{box-shadow:0 0 0 10px rgba(143,211,255,0)}}
+.avatars{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px}
+.av{flex:none;width:86px;border:1px solid var(--line);border-radius:14px;padding:4px;cursor:pointer;background:rgba(255,255,255,.03)}
+.av img,.av .ph{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(143,211,255,.25),rgba(201,162,255,.25));font-size:22px}
+.av span{display:block;text-align:center;font-size:12px;color:var(--muted);padding-top:3px}
+.av[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 14px rgba(143,211,255,.35)}
+.url-row{display:flex;gap:8px;margin-top:8px}
+.dice-box{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:rgba(255,255,255,.03)}
+.dice-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.team-pick{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.team-pick .chip{flex:1;min-width:96px;justify-content:center}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px}
+.stat{border:1px solid var(--line-soft);border-radius:10px;padding:8px;text-align:center;background:transparent;color:inherit;font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
+.stat:hover,.stat:focus-visible{border-color:var(--accent);background:rgba(255,255,255,.04)}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-family:var(--font-display);font-size:20px;color:var(--accent)}
+.stat .v.rolling{color:var(--accent-2)}
+.member{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:rgba(255,255,255,.03)}
+.member-top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.member-top .idx{font-family:var(--font-display);color:var(--accent);font-size:13px}
+.member-top .text-in{flex:1;padding:8px 12px}
+.member-top .text-in{min-width:0}
+.readonly-chip{cursor:default;pointer-events:none}
+.member .fixed-value{border-color:var(--accent);color:var(--accent);background:var(--panel2);box-shadow:0 0 0 1px var(--accent) inset}
+.portrait-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.portrait-label{font-size:11px;color:var(--muted)}
+.portrait-tile{display:grid;place-items:center;box-sizing:border-box;width:44px;height:58px;border:2px solid var(--line);border-radius:8px;object-fit:cover;font-size:12px}
+img.portrait-tile.fixed-value{width:clamp(112px,18vw,144px);height:auto;aspect-ratio:1;outline:1px solid var(--accent)}
+.skill-row{min-height:24px}
+.skill-track{position:relative;height:6px;border-radius:8px;background:linear-gradient(to right,var(--accent) var(--score),var(--line) var(--score))}
+.skill-track::after{content:'';position:absolute;top:50%;left:var(--score);transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.member .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.member-sum{display:none;font-size:13px;color:var(--muted);padding:2px 2px 0 34px}
+.member.collapsed>:not(.member-top):not(.member-sum){display:none}
+.member.collapsed .member-sum{display:block}
+.member.collapsed{padding-bottom:10px}
+.member-body{display:grid;grid-template-columns:auto minmax(0,180px) minmax(0,1fr);gap:14px;align-items:center;margin-top:8px}
+.radar{width:100%;max-width:180px;aspect-ratio:1;height:auto}.member-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}.member-details .chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.skill-row{display:grid;grid-template-columns:3em minmax(0,1fr);align-items:center;gap:8px;font-size:13px}
+.skill-row input{accent-color:#8fd3ff;width:100%}
+.skill-row .num{text-align:right;color:var(--accent);font-size:12px}
+.mini-stats{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:12px;color:var(--muted)}
+.mini-stats span{border:1px solid var(--line-soft);border-radius:8px;padding:2px 8px}
+.sub-field{margin-top:10px}
+.sub-field .field-head{margin-bottom:6px}
+.sub-field .field-name{font-size:13px}
+@media (max-width:560px){.member-body{grid-template-columns:auto minmax(0,1fr);gap:6px 12px}.member-body>.sub-field{grid-row:1 / 3;align-self:start}.member-body .radar{justify-self:center}.skill-bars{grid-column:2}}
+.summary{display:grid;gap:8px}
+.sum-row{display:grid;grid-template-columns:7em 1fr;gap:10px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:10px;font-size:14px}
+.sum-row .k{color:var(--muted)}
+.bio-preview{margin-top:14px;padding:14px;border-left:2px solid var(--accent);background:var(--hl);border-radius:0 10px 10px 0;font-size:14px}
+.footer{position:fixed;left:0;right:0;bottom:0;z-index:10;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:rgba(18,15,46,.72);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+html[data-skin="c"] .footer{background:#fff;border-top:3px solid #111}
+.footer .inner{max-width:760px;margin:0 auto;display:flex;gap:10px;justify-content:flex-end}
+.footer .btn{padding:10px 22px;font-size:15px}
+.done-box{text-align:center;padding:30px 20px}
+.done-box .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+
+/* 頭像 3D 輪播（照原本開場介面的做法，換成這版的配色） */
+.carousel-stage{position:relative;width:100%;height:250px;display:flex;align-items:center;justify-content:center;perspective:900px;margin:6px 0;overflow:hidden;border-radius:16px;background:rgba(10,8,30,.45);border:1px solid var(--line-soft)}
+.carousel-stage:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.carousel-deck{position:relative;width:170px;height:220px;transform-style:preserve-3d}
+.carousel-card{position:absolute;inset:0;border-radius:14px;overflow:hidden;border:2px solid rgba(255,255,255,.2);transition:transform .45s cubic-bezier(.2,.8,.25,1),opacity .45s ease,filter .45s ease,border-color .45s ease;cursor:pointer;user-select:none;background:#151230}
+.carousel-card img,.carousel-card .ph{width:100%;height:100%;object-fit:cover;display:grid;place-items:center;font-size:30px;color:var(--muted)}
+.card-tag{position:absolute;left:0;right:0;bottom:0;padding:8px;background:linear-gradient(to top,rgba(0,0,0,.85),transparent);color:#fff;font-size:12.5px;font-weight:700;text-align:center}
+.carousel-card.state-center{transform:translateX(0) translateZ(80px) rotateY(0);z-index:10;border-color:var(--accent);box-shadow:0 12px 28px rgba(0,0,0,.7),0 0 24px rgba(143,211,255,.45);filter:brightness(1.05);opacity:1}
+.carousel-card.state-left{transform:translateX(-120px) translateZ(-40px) rotateY(28deg);z-index:5;opacity:.55;filter:brightness(.6) blur(.5px)}
+.carousel-card.state-right{transform:translateX(120px) translateZ(-40px) rotateY(-28deg);z-index:5;opacity:.55;filter:brightness(.6) blur(.5px)}
+.carousel-card.state-hidden{transform:translateZ(-160px) scale(.6);opacity:0;pointer-events:none;z-index:1}
+.card-frosted{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.08)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:2px dashed rgba(255,255,255,.4)!important;color:var(--muted)}
+.frosted-icon{font-size:34px;color:var(--accent);filter:drop-shadow(0 0 8px rgba(143,211,255,.6))}
+.frosted-text{font-size:13px;font-weight:700;letter-spacing:1px;color:#fff}
+.frosted-sub{font-size:11px;color:var(--muted)}
+.carousel-nav-btn{position:absolute;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:50%;background:rgba(20,16,44,.85);border:1px solid var(--line);color:#fff;font-size:18px;cursor:pointer;z-index:20;transition:.2s}
+.carousel-nav-btn:hover{background:var(--accent);color:var(--on-accent);transform:translateY(-50%) scale(1.1)}
+.nav-prev{left:12px}.nav-next{right:12px}
+html.reduce-motion .carousel-card{transition:none}
+@media (max-width:420px){.carousel-stage{height:220px}.carousel-deck{width:136px;height:184px}.carousel-card.state-left{transform:translateX(-100px) translateZ(-40px) rotateY(28deg)}.carousel-card.state-right{transform:translateX(100px) translateZ(-40px) rotateY(-28deg)}}
+.url-row .btn{white-space:nowrap;flex:none}
+/* 年紀：拉桿＋數字 */
+.range-row{display:flex;align-items:center;gap:12px}
+.range-row input[type=range]{flex:1;accent-color:var(--accent)}
+.range-row .num-in{width:76px;padding:7px 10px;text-align:center}
+.range-row .unit{color:var(--muted);font-size:14px}
+.field.unset .range-row input[type=range]{opacity:.45}
+/* 自己的隨機／清空圖示 */
+.ico{display:inline-block;width:15px;height:15px;vertical-align:-2px;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
+.ico-rand{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 2l1.6 4.4L21 8l-4.4 1.6L15 14l-1.6-4.4L9 8l4.4-1.6z'/%3E%3Cpath d='M3 21l7-7' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='6' cy='6' r='1.4'/%3E%3Ccircle cx='19.5' cy='17.5' r='1.2'/%3E%3C/svg%3E")}
+.ico-clear{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E")}
+.icon-btn{color:var(--muted)}
+.icon-btn:hover{color:var(--accent)}
+.prep-h{font-size:15px;margin:18px 0 6px;color:var(--fg)}
+.prep-h:first-of-type{margin-top:4px}
+/* 第一次進來的提示 */
+.welcome-scrim{position:fixed;inset:0;z-index:80;background:rgba(5,4,20,.55);display:grid;place-items:center;padding:20px;animation:fade .3s ease}
+.welcome{max-width:440px;width:100%;padding:22px 22px 18px;border-radius:20px;background:rgba(30,26,70,.55);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.welcome h2{margin:0 0 10px;font-size:20px}
+.welcome ol{margin:0 0 14px;padding-left:20px;line-height:1.8;font-size:14.5px}
+.welcome .actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.member.editor .member-body{grid-template-columns:minmax(0,1fr) minmax(0,180px) minmax(0,1fr)}
+.editor .skill-row{grid-template-columns:3em minmax(0,1fr) 2em auto}
+.editor .member-details>*{min-width:0}
+.editor .portrait-row .text-in{width:100%;min-width:0}
+.editor .member-top,.editor .mini-stats{flex-wrap:wrap}
+.editor .member-top input.text-in{min-width:7em}
+.editor .mini-stats span{display:inline-flex;align-items:center}
+@media(max-width:720px){
+.member.editor .member-body,.member.editor .member-details{grid-template-columns:minmax(0,1fr)}
+.editor .member-body>.sub-field,.editor .skill-bars,.editor .radar{grid-area:auto;justify-self:stretch}
+.editor .radar{justify-self:center}
+}
+</style>
+</head>
+<body>
+<canvas id="starfield" aria-hidden="true"></canvas>
+
+<!-- ================= 封面與介紹 ================= -->
+<div class="wrap" id="view-cover">
+  <header class="cover">
+    <div class="kicker">TALENT AGENCY · STORY GAME</div>
+    <h1>STAR MAKER</h1>
+    <div class="zh">頂流製造計畫</div>
+    <div class="rule"></div>
+    <div class="sub">你是經紀人。手上有一個還沒紅的團，和一年的時間。</div>
+    <div class="cta">
+      <button class="btn btn-primary" id="btn-start" type="button">開始設定</button>
+      <button class="btn" id="btn-continue" type="button" aria-describedby="continue-tip" hidden>繼續上次的遊戲</button>
+      <div class="continue-tip" id="continue-tip" role="tooltip">會沿用上次的舊有人物資料和遊戲劇情</div>
+    </div>
+    <div class="scroll-hint">往下看介紹 ▾</div>
+  </header>
+
+  <nav class="tabs panel" role="tablist" aria-label="介紹">
+    <button class="tab" role="tab" aria-selected="true" data-tab="about" type="button">關於本作</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="play" type="button">玩法</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="chars" type="button">角色</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="guide" type="button">怎麼開始</button>
+  </nav>
+
+  <section class="intro-sec panel" data-panel="about">
+    <div class="sec-title"><h2>關於本作</h2><div class="en">ABOUT</div></div>
+    <p>STAR MAKER 是一款用 AI 說故事的經紀公司經營遊戲。你不是在螢幕外看戲的人，你就是那個經紀人：有自己的來歷、個性，也有見不得光的小秘密。</p>
+    <p>你安排行程、接通告、處理成員之間的事，AI 依照你的選擇寫出接下來的劇情，並告訴你數值為什麼這樣變。每個月底有月報，年底看你們在排行榜上走到哪裡。</p>
+    <p class="note">HAII（智慧人機互動）課程作品，製作中。</p>
+    <p class="note"><strong>製作來源</strong><br>圖片由 Midjourney 生成。<br>音樂由 Suno、Lyria 生成。</p>
+  </section>
+
+  <section class="intro-sec panel" data-panel="play" hidden>
+    <div class="sec-title"><h2>玩法</h2><div class="en">HOW IT PLAYS</div></div>
+    <div class="feature-grid">
+      <div class="feature"><h3>劇情就是主畫面</h3><p>AI 寫正文和選項，你選一個，或乾脆自己打想做的事。</p></div>
+      <div class="feature"><h3>判定看得懂</h3><p>數值變化會寫出原因，例如「因為你叫停練習、讓他處理腳傷」。</p></div>
+      <div class="feature"><h3>行程與地圖</h3><p>全團行程和個人行程一起排，成員依行程出現在城市各個角落。</p></div>
+      <div class="feature"><h3>培養與通告</h3><p>訓練能拉高能力，但體力和壓力也要顧；成員定位符合通告需求時，本次個人合約評分加 0.3 分（最高 10 分）。</p></div>
+      <div class="feature"><h3>月報與排行榜</h3><p>月底跳出月報，看這個月的成果和名次變化。</p></div>
+      <div class="feature"><h3>你決定 AI 怎麼寫</h3><p>RP 或小說、推進速度、情感濃度、攻略開關，隨時在右上角 ⚙ 調整。</p></div>
+    </div>
+  </section>
+
+  <section class="intro-sec panel" data-panel="chars" hidden>
+    <div class="sec-title"><h2>角色</h2><div class="en">WHO YOU'LL MEET</div></div>
+    <div class="char-chips" id="char-chips"></div>
+    <div id="char-card"></div>
+  </section>
+
+  <section class="intro-sec panel" data-panel="guide" hidden>
+    <div class="sec-title"><h2>怎麼開始</h2><div class="en">GETTING STARTED</div></div>
+    <ol class="guide-list">
+      <li><b>AI 連線</b>：到右上角 ⚙ 的「AI 連線」選服務、填入憑證、連線並選模型。主 API 負責寫劇情，可以選比較強的模型。填表 API 判定回合結果，記憶 API 把舊劇情整理成摘要，小手機 API 負責訊息、電話和社群貼文；這三個建議各自選輕量、回得快的模型（例如 Gemini 4 Hydrogen，或名字有 Flash、Lite 的），沒另外選的話會沿用主 API 的模型。會先想很久的模型（例如 Gemini 4 Argon、Carbon、Neon）可能要好幾分鐘甚至十分鐘以上，小手機和填表不建議用。</li>
+      <li><b>你是誰</b>：用選項拼出你這個經紀人。每一欄右上角都能「隨機」或「清空」，找不到想要的再自己打。</li>
+      <li><b>你的團、團員</b>：有預設男團和預設女團可以選，也可以選「自定義」建立 1～5 位原創團員，自訂姓名、頭像與人設，整團或單項隨機。</li>
+      <li><b>確認</b>，按「建立」。</li>
+      <li><b>開始前的準備</b>：選故事怎麼寫（情感濃度、推進速度、敘事模式、攻略開關），再按「開始遊戲」。</li>
+    </ol>
+    <p class="note">懶得慢慢選？部分建角頁面提供「全部隨機」。</p>
+  </section>
+</div>
+
+<!-- ================= 開局設定 ================= -->
+<div class="wrap" id="view-setup" hidden>
+  <div class="setup-top">
+    <button class="brand gradient-text" id="btn-back-cover" type="button" aria-label="STAR MAKER，回到封面">STAR MAKER</button>
+  </div>
+  <nav class="steps panel" id="steps" aria-label="設定步驟"></nav>
+
+  <section class="step panel" data-step="1">
+    <div class="step-head">
+      <div><h2>你是誰</h2><p>你不只是個名字。點選項拼出你的來歷，找不到想要的再自己打。</p></div>
+      <div class="bulk"><button class="btn btn-sm" data-bulk="dice" type="button"><i class="ico ico-rand"></i> 全部隨機</button><button class="btn btn-sm" data-bulk="clear" type="button"><i class="ico ico-clear"></i> 全部清空</button></div>
+    </div>
+    <div class="field" data-field="manager.name">
+      <div class="field-head"><span class="field-name">名字</span><span class="field-tools"></span></div>
+      <input class="text-in" id="mgr-name" maxlength="12" placeholder="輸入名字，或按右邊的隨機">
+    </div>
+    <div class="field" data-field="manager.savings">
+      <div class="field-head"><label class="field-name" for="mgr-savings">你的存款<small>自己的錢，不是公司資金；沒填就是 $10,000</small></label><span class="field-tools"></span></div>
+      <input class="text-in" id="mgr-savings" type="number" min="0" max="999999999" step="1" inputmode="numeric" placeholder="輸入金額，例如 10000">
+    </div>
+    <div class="field" data-field="manager.avatar">
+      <div class="field-head"><span class="field-name">頭像<small>左右切換，最後一張可以換成自己的圖</small></span><span class="field-tools"></span></div>
+      <div class="carousel-stage" tabindex="0" aria-label="頭像輪播，可用左右鍵切換">
+        <button type="button" class="carousel-nav-btn nav-prev" id="av-prev" aria-label="上一張">‹</button>
+        <div class="carousel-deck" id="carouselDeck"></div>
+        <button type="button" class="carousel-nav-btn nav-next" id="av-next" aria-label="下一張">›</button>
+      </div>
+      <div class="note" id="avatar-now" style="text-align:center;margin-top:6px"></div>
+      <div class="url-row"><input class="text-in" id="avatar-url" placeholder="貼上圖片網址（https://…）"><button class="btn" id="avatar-apply" type="button">套用</button></div>
+    </div>
+    <div id="mgr-fields"></div>
+  </section>
+
+  <section class="step panel" data-step="2" hidden>
+    <div class="step-head"><div><h2>你的本事</h2><p>用骰子決定經紀人的能力。可以一直重擲，也可以點單項只重擲那一項。</p></div></div>
+    <div class="dice-box"><div class="dice-head"><b>個人條件</b><span class="note" id="remain-personal"></span></div><div class="stat-grid" id="stats-personal"></div><div style="text-align:right;margin-top:10px"><button class="btn" id="roll-personal" type="button"><i class="ico ico-rand"></i> 重擲</button></div></div>
+    <div class="dice-box"><div class="dice-head"><b>經紀能力</b><span class="note" id="remain-business"></span></div><div class="stat-grid" id="stats-business"></div><div style="text-align:right;margin-top:10px"><button class="btn" id="roll-business" type="button"><i class="ico ico-rand"></i> 重擲</button></div></div>
+  </section>
+
+  <section class="step panel" data-step="3" hidden>
+    <div class="step-head">
+      <div><h2>團員</h2><p id="team-note">預設團的四位成員與角色資料已固定。選「自定義」可自行組隊。</p></div>
+    </div>
+    <div class="team-pick" id="team-pick" role="group" aria-label="團體選擇"></div>
+    <button type="button" class="btn btn-sm" hidden id="roll-team">全團隨機</button>
+    <div id="member-note" role="status" style="color:var(--warn)"></div>
+    <div id="members"></div>
+    <button class="btn" id="add-member" hidden style="width:100%" type="button">＋ 新增團員</button>
+  </section>
+
+  <section class="step panel" data-step="4" hidden>
+    <div class="step-head">
+      <div><h2>團體</h2><p>設定團名、路線和團內氣氛。</p></div>
+      <div class="bulk"><button class="btn btn-sm" data-bulk="dice" type="button"><i class="ico ico-rand"></i> 全部隨機</button><button class="btn btn-sm" data-bulk="clear" type="button"><i class="ico ico-clear"></i> 全部清空</button></div>
+    </div>
+    <div class="field" data-field="group.name">
+      <div class="field-head"><span class="field-name">團名</span><span class="field-tools"></span></div>
+      <input class="text-in" id="group-name" maxlength="30" placeholder="輸入團名，或按右邊的隨機">
+    </div>
+    <div role="status" id="group-note" style="color:var(--warn)"></div><div id="group-fields"></div>
+    <div class="field" id="company-fixed">
+      <div class="field-head"><span class="field-name">任職公司</span></div>
+      <p class="note company-text"></p>
+    </div>
+    <div id="company-fields" hidden>
+    <div class="field" data-field="company.name">
+      <div class="field-head"><label class="field-name" for="company-name">公司名稱<small>必填</small></label><span class="field-tools"></span></div>
+      <input class="text-in" id="company-name" maxlength="30" aria-describedby="company-note" placeholder="輸入名稱，或按右邊的隨機">
+      <div role="status" id="company-note" style="color:var(--warn)"></div>
+    </div>
+    <div class="field" data-field="company.scale">
+      <div class="field-head"><label class="field-name" for="company-scale">公司規模</label><span class="field-tools"></span></div>
+      <input class="text-in" id="company-scale" maxlength="80" placeholder="輸入公司規模">
+    </div>
+    <div class="field" data-field="company.background">
+      <div class="field-head"><label class="field-name" for="company-background">公司背景</label><span class="field-tools"></span></div>
+      <input class="text-in" id="company-background" maxlength="300" placeholder="輸入公司背景">
+    </div>
+    </div>
+  </section>
+
+  <section class="step panel" data-step="5" hidden>
+    <div class="step-head"><div><h2>確認</h2><p>沒問題的話，按「建立」。</p></div></div>
+    <div class="summary" id="summary"></div>
+    <div class="bio-preview" id="bio-preview"></div>
+  </section>
+
+  <!-- 建完角色以後才問：故事怎麼寫、AI 連線 -->
+  <section class="step panel" data-step="prep" hidden>
+    <div class="step-head"><div><h2>開始前的準備</h2><p>角色建好了。最後兩件事，之後都能在右上角 ⚙ 改。</p></div></div>
+    <h3 class="prep-h">1. 故事怎麼寫</h3>
+    <div id="story-fields"></div>
+    <div class="field">
+      <span class="field-name" id="market-label">娛樂圈版本</span>
+      <div class="chips" id="market-choices" role="group" aria-labelledby="market-label"></div>
+      <p class="note" id="market-hint" aria-live="polite">這個選擇會帶進故事開場和小手機。</p>
+    </div>
+    <h3 class="prep-h">2. 連上 AI</h3>
+    <div id="api-status"></div>
+    <div class="actions" style="margin-top:18px">
+      <button class="btn" id="btn-back-edit" type="button">回去改角色</button><button class="btn btn-primary" id="btn-play" type="button">開始遊戲</button>
+    </div>
+  </section>
+
+  <section class="step panel done-box" data-step="done" hidden>
+    <h2 class="gradient-text" style="font-family:var(--font-display);font-size:32px;margin:0">READY</h2>
+    <p id="done-text"></p>
+    <p class="note">主畫面還在製作中。開局資料已經存好（自動存檔），可以先看看第一回合會送給 AI 的內容。</p>
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-peek-prompt" type="button">看第一回合的 prompt</button>
+      <button class="btn" id="btn-restart" type="button">重新設定</button>
+    </div>
+  </section>
+</div>
+
+<div class="footer" id="footer" hidden>
+  <div class="inner">
+    <button class="btn" id="btn-prev" type="button">上一步</button>
+    <button class="btn btn-primary" id="btn-next" type="button">下一步</button>
+  </div>
+</div>
+
+<script src="圖片/圖片清單.js"></script>
+<script src="金鑰.local.js"></script><!-- 你的金鑰檔；沒有這個檔也能玩 -->
+<script src="js/core/util.js"></script>
+<script src="js/core/settings.js"></script>
+<script src="js/core/state.js"></script>
+<script src="js/core/contracts.js"></script>
+<script src="js/core/world.js"></script>
+<script src="js/core/preset.js"></script>
+<script src="js/core/vertex.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/ui/api-alert.js"></script>
+<script src="js/core/save.js"></script>
+<script src="js/core/worldbook.js"></script>
+<script src="js/core/memory.js"></script>
+<script src="預設/starmaker-預設.js"></script>
+<script src="世界書/starmaker-世界書.js"></script>
+<script src="js/ui/worldbook-ui.js"></script>
+<script src="js/ui/drawer.js"></script>
+<script src="js/ui/fullscreen.js"></script>
+<script src="音樂/歌單.js"></script>
+<script src="js/ui/music.js"></script>
+<script src="js/opening-data.js"></script>
+<script src="js/opening.js"></script>
+</body>
+</html>

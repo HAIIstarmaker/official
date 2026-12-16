@@ -1,0 +1,24 @@
+/* 小手機。機身和桌面在前，各 App 依 data-app／data-view 各有自己的樣子。 */
+/* ---------- 入口與機身 ---------- */
+.phone-fab{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(74px + env(safe-area-inset-bottom));z-index:59;width:54px;height:54px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;color:var(--fg);background:var(--sheet,var(--surface));box-shadow:var(--shadow);cursor:pointer}
+@media (min-width:1081px){.phone-fab{bottom:18px}}
+.phone-fab:hover,.phone-fab:focus-visible{border-color:var(--accent)}
+.phone-outline{position:relative;width:17px;height:26px;border:2px solid currentColor;border-radius:5px}
+.phone-outline::after{content:"";position:absolute;width:5px;height:2px;bottom:2px;left:50%;transform:translateX(-50%);background:currentColor;border-radius:2px}
+.phone-fab-count{position:absolute;right:0;top:-2px}
+.phone-fab{cursor:grab}.phone-fab.dragging{cursor:grabbing;opacity:.85}
+.phone-achievement{border:1px solid var(--line);color:var(--fg);background:var(--sheet,var(--surface));border-radius:var(--radius,18px);box-shadow:var(--shadow);text-align:center;width:min(360px,calc(100vw - 24px));padding:24px}
+.phone-achievement h2{margin:0;font-size:1.1rem}
+.phone-achievement p{color:var(--accent);font-weight:700;font-size:1.2rem;overflow-wrap:anywhere}
+.phone-shell::backdrop,.phone-achievement::backdrop{background:rgba(8,10,24,.65)}
+.phone-avatar{position:relative;display:grid;flex:none;place-items:center;width:38px;height:38px;border-radius:40%;background:hsl(var(--h,240) 42% 87%);color:hsl(var(--h,240) 45% 32%);font-size:14px;font-weight:700;line-height:1;overflow:hidden;text-shadow:none}
+.phone-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 14%}
+.phone-unread{display:inline-block;min-width:1.5em;border-radius:99px;padding-inline:.4em;background:#ff3b30;color:#fff;font-size:.74rem;line-height:1.5;text-align:center;font-weight:700}
+.phone-hangup{display:grid;place-items:center;width:62px;height:62px;border:0;border-radius:50%;background:#f03a32;color:#fff;cursor:pointer}.phone-hangup svg{width:29px;height:29px;transform:rotate(135deg)}
+/* 來電畫面 */
+.phone-ring{width:min(320px,calc(100vw - 32px));padding:28px 24px 26px;border:1px solid #ffffff3d;border-radius:34px;background:#1b1838b8;backdrop-filter:blur(28px) saturate(1.4);color:#fff;text-align:center;box-shadow:0 24px 70px #0009}
+.phone-ring::backdrop{background:#0006}.phone-ring>p{margin:0 0 16px;opacity:.85}.phone-ring h2{outline:0;margin:14px 0 30px;font-size:1.6rem;color:#fff}
+.phone-ring .phone-avatar{width:112px;height:112px;margin:auto;border-radius:50%;font-size:40px;object-fit:cover}
+.phone-ring-keys{display:flex;justify-content:space-around}
+.phone-answer{display:grid;place-items:center;width:62px;height:62px;border:0;border-radius:50%;background:#12a63f;color:#fff;cursor:pointer}.phone-answer svg{width:29px;height:29px}
+.phone-ring-keys button:focus-visible{outline:3px solid #fff;outline-offset:3px}

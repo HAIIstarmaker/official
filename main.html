@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>STAR MAKER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Unbounded:wght@500;700&display=swap"></noscript>
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/palettes.css">
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/phone-base.css">
+<!-- 低優先下載，不阻擋主畫面。由 phone-loader 在閒置或首次使用時套用。 -->
+<link rel="preload" as="style" href="css/phone.css" fetchpriority="low">
+<link rel="preload" as="script" href="js/ui/phone-ui.js" fetchpriority="low">
+<style>
+/* 網頁版補的東西（demo 沒有的）：錯誤框、重寫按鈕、頭像圖片、讀不到遊戲時的畫面 */
+.gear:not(#setbtn){display:none}
+.app .top{position:relative;z-index:20}
+.app .log{font-size:var(--fs);line-height:calc(var(--lh) + .1)}
+.turn-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.turn-tools .mbtn{font-size:12px;padding:5px 12px}
+.app .err-box{margin:0}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.judge .why{color:var(--muted)}
+.judge .rej{color:var(--bad)}
+.empty-game{max-width:520px;margin:18vh auto;padding:28px;text-align:center}
+.mtoast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#17153a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20}
+.typing::after{content:"▍";animation:blink .8s infinite alternate;color:var(--accent)}
+.open-wait{font-family:var(--font-body);font-size:14px;line-height:1.6;text-indent:0;margin:6px 0 14px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(135deg,rgba(143,211,255,.10),rgba(201,162,255,.10))}
+.open-wait p{text-indent:0}.open-wait p:first-letter{font:inherit}
+.open-wait b{display:block;font-size:16px;margin-bottom:8px}
+.open-wait ol{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
+.open-wait li{color:var(--muted);padding-left:24px;position:relative}
+.open-wait li::before{content:"";position:absolute;left:4px;top:.45em;width:9px;height:9px;border-radius:50%;border:2px solid var(--line)}
+.open-wait li.done{color:var(--fg)}
+.open-wait li.done::before{background:var(--accent);border-color:var(--accent)}
+.open-wait li.now{color:var(--fg);font-weight:700}
+.open-wait li.now::before{border-color:var(--accent);animation:open-pulse 1s ease-in-out infinite alternate}
+.open-wait small{color:var(--muted);line-height:1.6}
+.open-slow{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;line-height:1.7}.open-slow p{margin:0 0 6px}.open-slow .mbtn{margin-top:4px}
+@keyframes open-pulse{to{box-shadow:0 0 0 5px rgba(143,211,255,.18)}}
+@media (prefers-reduced-motion:reduce){.open-wait li.now::before{animation:none}}
+.setpop .mbtn{width:100%}
+.member-pick{cursor:pointer}
+@media (max-width:760px){.adetail .portrait{max-height:240px;aspect-ratio:auto;min-height:160px}}
+.portrait img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
+.portrait.has-img::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(10,8,30,.75),transparent 55%)}
+.portrait>span,.portrait>b{position:relative;z-index:1}
+.portrait>span{position:absolute}
+.avatar img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;border-radius:inherit}
+.avatar:has(img){overflow:hidden}
+.face{overflow:hidden}.face img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+.why-src{font-size:12px;opacity:.75;margin:4px 0 2px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+
+<div class="panel empty-game" id="no-game" hidden>
+  <h2>還沒有開始的遊戲</h2>
+  <p class="note">先到開場建立你的經紀人和團。</p>
+  <a class="btn btn-primary" href="index.html" style="text-decoration:none;display:inline-block">回到開場</a>
+</div>
+
+<div class="app" id="app" data-skin="a" data-pal="1" hidden>
+  <header class="top panel">
+    <button class="brand brand-home" type="button" id="main-brand" aria-label="STAR MAKER，回首頁"><span>STAR MAKER</span><small>頂流製造計畫</small></button>
+    <div class="top-stats">
+      <div class="tchip"><span class="label">公司資金</span><b id="cash"></b></div>
+      <div class="tchip"><span class="label">你的存款</span><b id="personal-cash"></b></div>
+    </div>
+    <span class="now-playing" data-now-playing hidden></span>
+    <div class="tchip top-date"><span class="label">日期</span><b id="date"></b></div>
+    <div class="game-tools" role="group" aria-label="遊戲工具">
+      <button class="music-btn" type="button" data-music="icon"></button>
+      <button class="fs-btn" type="button" data-fs="icon"></button>
+      <div class="setwrap">
+      <button class="gear" id="setbtn" type="button" aria-label="開啟設定" title="設定" aria-expanded="false" aria-controls="setpop">⚙</button>
+      <div class="setpop panel" id="setpop" hidden>
+        <label class="ctrl"><span class="label">推進速度</span>
+          <select id="speed"><option value="細膩">細膩（約數小時）</option><option value="標準">標準（約半天）</option><option value="快速">快速（約一天）</option></select></label>
+        <label class="ctrl"><span class="label">敘事模式</span>
+          <select id="mode"><option value="RP">RP 模式</option><option value="小說">小說模式</option></select></label>
+        <button class="mbtn ghost" id="openfull" type="button">完整設定（AI、存檔⋯）</button>
+        <button class="mbtn ghost" id="jumpend" type="button">測試用：直接跳到月底結算</button>
+        <button class="mbtn ghost" id="jumpyear" type="button">測試用：直接跳到年底頒獎</button>
+      </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="side panel" aria-label="功能">
+    <div class="agent">
+      <button class="avatar" id="mgr-avatar" type="button" aria-label="開啟你的設定" aria-haspopup="dialog" aria-controls="manager-settings" style="background:linear-gradient(135deg,#6a7cff,#c06bff)">經</button>
+      <div><b id="mgr-name">經紀人</b><div class="label" id="mgr-sub"></div></div>
+    </div>
+    <div class="nav" id="nav">
+      <button data-view="artists">旗下藝人 <small id="artcount"></small></button>
+      <button data-view="schedule">行程管理</button>
+      <button data-view="gigs">通告 <small id="gigcount"></small></button>
+      <button data-view="rank">排行榜</button>
+      <button data-view="report">過往月報</button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <section class="view" id="v-story">
+      <div class="stage">
+        <div class="who panel">
+          <div class="portrait" id="portrait"><span>目前角色</span><b id="pname"></b></div>
+          <div class="info">
+            <div style="display:flex;justify-content:space-between;font-size:13px"><span>好感度</span><b id="paff"></b></div>
+            <div class="bar"><i id="paffbar"></i></div>
+            <div class="thought" id="pthought"></div>
+            <div class="legend" id="alsohere"></div>
+          </div>
+        </div>
+        <div class="mapbox panel">
+          <div class="storyhead"><h3>城市地圖</h3></div>
+          <div class="map" id="map">
+            <img class="map-photo" id="map-photo" alt="" hidden>
+          </div>
+        </div>
+      </div>
+      <div class="story panel">
+        <div class="storyhead">
+          <h3 id="scenetitle">劇情</h3>
+          <span class="ai-pill" id="narr">敘事 AI 待命</span>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <div id="turn-error"></div>
+        <div class="opts" id="opts"></div>
+        <form class="say" id="say">
+          <div class="say-more">
+            <button class="mbtn ghost" id="saymenu" type="button" aria-label="更多操作" title="更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="saymenu-pop">⋮</button>
+            <div class="say-menu panel" id="saymenu-pop" role="menu" hidden>
+              <button class="say-item" id="regen" type="button" role="menuitem" hidden>重寫這一回合</button>
+              <button class="say-item" id="delmode" type="button" role="menuitem" aria-pressed="false" hidden>刪除樓層</button>
+              <span class="say-empty legend">目前沒有可用的操作</span>
+            </div>
+          </div>
+          <input id="sayinput" aria-label="輸入行動" autocomplete="off">
+          <button class="mbtn" id="saybtn" type="submit" aria-label="送出" title="送出">➤</button>
+        </form>
+        <div class="turn-tools">
+          <span class="legend" id="turn-note"></span><button class="mbtn" id="month-resume" type="button" hidden>重新生成月報</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="sheet" id="sheet" hidden>
+      <div class="sheethead"><button class="mbtn ghost" id="closesheet" type="button">← 回到劇情</button><button class="mbtn ghost" id="sheet-stop" type="button" hidden>■ 停止生成</button><button class="mbtn" id="sheet-month-resume" type="button" hidden>重新生成月報</button></div>
+      <section class="view" id="v-artists" hidden>
+        <div class="viewhead"><h2>旗下藝人</h2><span class="legend">點卡片查看狀態、調整定位與個人行程</span></div>
+        <div class="grid-cards" id="cards"></div>
+        <div class="adetail panel" id="detail"></div>
+      </section>
+      <section class="view" id="v-schedule" hidden>
+        <div class="viewhead"><h2>行程管理</h2><span class="legend">「全團」那一列會一次套用到所有成員；個人列可單獨調整</span></div>
+        <div class="panel" style="padding:14px"><div class="tablewrap"><table class="sched" id="sched"></table></div><div id="scheduled-gigs" style="margin-top:14px"></div></div>
+        <div class="panel" style="padding:14px;margin-top:12px">
+          <h3>執行活動</h3>
+          <p class="legend" id="activity-availability"></p>
+          <p class="legend" id="activity-gig"></p>
+          <label class="ctrl"><span class="label">參與成員（可複選）</span><select id="activity-members" multiple size="4"></select></label>
+          <label class="ctrl"><span class="label">活動類型</span><select id="activity-type"></select></label>
+          <label class="ctrl"><span class="label">實際時長（小時）</span><input id="activity-hours" type="number" min="1" step="1" placeholder="請確認實際時長" inputmode="numeric"></label>
+          <div class="turn-tools"><button class="mbtn ghost" type="button" id="activity-check">確認工作資格</button><button class="mbtn" type="button" id="activity-start">開始活動</button><button class="mbtn ghost" type="button" id="activity-clear-gig">一般活動</button></div>
+          <p id="activity-status" class="legend" aria-live="polite"></p>
+        </div>
+      </section>
+      <section class="view" id="v-gigs" hidden>
+        <div class="viewhead"><h2>本月通告</h2><span class="legend" id="gig-legend">成員定位符合通告需求時，本次個人合約評分加 0.3 分（最高 10 分）。</span></div>
+        <div id="gig-ai"></div>
+        <div class="panel" id="show-programmes" style="padding:14px;margin-bottom:12px"></div>
+        <div id="contract-partners" style="display:flex;flex-direction:column;gap:8px"></div>
+        <div id="giglist" style="display:flex;flex-direction:column;gap:12px"></div>
+      </section>
+      <section class="view" id="v-rank" hidden>
+        <div class="viewhead"><h2>月度排行榜</h2><span class="legend">年底的頒獎典禮依榜上的數字決定得主</span></div>
+        <div class="rank panel" id="ranklist"></div>
+      </section>
+      <section class="view" id="v-report" hidden>
+        <div class="viewhead"><h2>過往月報</h2><span class="legend">每月結算時，新的月報會直接在主畫面跳出；這裡保存所有歷史月報</span></div>
+        <div class="report panel" id="annual-report" hidden></div>
+        <div id="reportlist" style="display:flex;flex-direction:column;gap:12px"></div>
+      </section>
+    </div>
+  </main>
+
+  <aside class="status panel" aria-label="狀態">
+    <div class="storyhead"><h3 id="status-title">狀態</h3><span class="ai-pill" id="judgepill">判定 AI 待命</span></div>
+    <div class="kpis">
+      <div class="kpi"><span class="label">粉絲</span><b id="k-fans"></b></div>
+      <div class="kpi"><span class="label">人氣</span><b id="k-pop"></b></div>
+      <div class="kpi"><span class="label">口碑</span><b id="k-rep"></b></div>
+    </div>
+    <div class="label">團體定位　<span class="tag" id="grouppos"></span></div>
+    <div id="memlist"></div>
+    <div class="judge" id="judge"><b>上一次判定</b><div class="legend">做出選擇後，判定 AI 會在這裡列出心聲與數值變化。</div></div>
+  </aside>
+
+  <div class="overlay" id="reportpop" hidden role="dialog" aria-modal="true" aria-labelledby="rp-title">
+    <div class="popcard" tabindex="-1">
+      <button class="icon-x" id="rp-x" type="button" aria-label="關閉">✕</button>
+      <div class="label" id="rp-label">月底結算完成</div>
+      <div id="rp-body" style="display:flex;flex-direction:column;gap:14px"></div>
+      <div class="turn-tools">
+        <button class="mbtn" id="rp-close" type="button" disabled>收下月報，進入下個月</button>
+        <button class="mbtn ghost" id="rp-redo" type="button" disabled>重新生成</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mtoast" id="mtoast" hidden></div>
+
+<dialog id="contract-crisis" class="panel" aria-label="通告危機處理" style="width:min(540px,calc(100% - 32px));max-height:85dvh;overflow:auto;box-sizing:border-box;padding:16px"></dialog>
+<dialog id="manager-settings" class="panel manager-settings" aria-labelledby="manager-settings-title">
+  <h2 id="manager-settings-title">你的設定</h2>
+  <form id="manager-settings-form">
+    <label for="manager-description">角色描述</label>
+    <textarea id="manager-description" class="text-in" name="description" rows="12" autofocus></textarea>
+    <p class="note" role="status" data-manager-status></p>
+    <div class="row-inline"><button class="btn" type="button" data-manager-cancel>取消</button><button class="btn" type="submit">儲存</button></div>
+  </form>
+</dialog>
+<button class="phone-fab" id="phone-open" type="button" hidden aria-label="開啟小手機" title="小手機" aria-haspopup="dialog" aria-controls="sm-phone" aria-expanded="false">
+  <span class="phone-outline" aria-hidden="true"></span><span class="phone-unread phone-fab-count" data-phone-count hidden></span>
+</button>
+<dialog class="phone-shell" id="sm-phone" aria-labelledby="phone-title">
+  <div class="phone-device">
+  <div class="phone-screen">
+    <div class="phone-status-bar">
+      <span data-phone-time></span><span class="phone-camera" aria-hidden="true"></span><span class="phone-signal" aria-hidden="true"><i></i><i></i><i></i><i></i><b>5G</b><span class="phone-battery"></span></span>
+    </div>
+    <header class="phone-header">
+      <button class="phone-chrome" type="button" data-phone-back aria-label="返回" hidden>‹</button>
+      <h2 id="phone-title">小手機</h2>
+      <button class="phone-chrome phone-style-key" type="button" data-phone-style-open aria-label="修改這個 App 的內容風格" title="內容風格" hidden></button>
+    </header>
+    <div class="phone-body" data-phone-body>
+      <section class="phone-overview" data-phone-overview hidden></section>
+      <nav class="phone-nav" data-phone-nav aria-label="小手機應用程式"></nav>
+      <div data-phone-content></div>
+    </div>
+    <div data-phone-composer hidden></div>
+    <nav class="phone-dock" data-phone-nav data-phone-dock aria-label="常用 App" hidden></nav>
+    <div class="phone-effects" data-phone-effects aria-hidden="true"></div>
+    <footer class="phone-system-nav"><button class="phone-home-key" type="button" data-phone-home>收起手機</button></footer>
+  </div>
+  </div>
+</dialog>
+<dialog class="panel phone-achievement" id="sm-achievement" aria-labelledby="achievement-title">
+  <h2 id="achievement-title">恭喜獲得新成就</h2>
+  <p data-phone-title></p>
+  <form method="dialog"><button class="mbtn" type="submit">繼續</button></form>
+</dialog>
+
+<script src="圖片/圖片清單.js"></script>
+<script src="金鑰.local.js"></script><!-- 你的金鑰檔；沒有這個檔也能玩 -->
+<script src="js/core/util.js"></script>
+<script src="js/core/settings.js"></script>
+<script src="js/core/state.js"></script>
+<script src="js/core/contracts.js"></script>
+<script src="js/core/world.js"></script>
+<script src="js/core/preset.js"></script>
+<script src="js/core/vertex.js"></script>
+  <script src="js/core/api.js"></script>
+  <script src="js/ui/api-alert.js"></script>
+<script src="js/core/save.js"></script>
+<script src="js/core/worldbook.js"></script>
+<script src="js/core/memory.js"></script>
+<script src="js/core/annual.js"></script>
+<script src="js/core/phone-styles.js"></script>
+<script src="js/core/phone.js"></script>
+<script src="預設/starmaker-預設.js"></script>
+<script src="世界書/starmaker-世界書.js"></script>
+<script src="js/ui/worldbook-ui.js"></script>
+<script src="js/ui/drawer.js"></script>
+<script src="js/ui/fullscreen.js"></script>
+<script src="音樂/歌單.js"></script>
+<script src="js/ui/music.js"></script>
+<script src="js/ui/phone-loader.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

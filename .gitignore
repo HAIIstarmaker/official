@@ -1,0 +1,7 @@
+# 金鑰檔與機密：不上傳
+*.local.js
+*.json
+.env
+.env.*
+*.pem
+*.key

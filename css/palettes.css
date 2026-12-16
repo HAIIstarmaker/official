@@ -1,0 +1,62 @@
+/* 樣式 B 和所有配色的顏色，從 star-maker-demo.html 搬過來（開場和設定抽屜用）。
+   主畫面用的是 css/main.css 裡同一份，掛在 .app 上。 */
+/* ---------- skins ---------- */
+html[data-skin="a"]{
+  --bg:#120f2e; --page:radial-gradient(1200px 600px at 80% -10%, #3a2a8a 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #1f4c8f 0%, transparent 55%), #120f2e;
+}
+html[data-skin="b"]{
+  --bg:#e8edf3; --surface:#fbfcfe; --surface-2:#f1f4f8; --line:#b9c4d3; --fg:#1d2a3a; --muted:#5b6a7e;
+  --accent:#2f5fd0; --accent-2:#2f5fd0; --on-accent:#fff; --good:#1f8a4c; --bad:#c23b3b; --hl:#fff06a;
+  --radius:3px; --shadow:2px 2px 0 #c9d2de; --sheet:#f6f8fb;
+  --font-display:"LXGW WenKai TC","Noto Serif TC",serif; --font-body:"LXGW WenKai TC","Noto Sans TC",sans-serif; --font-head:"LXGW WenKai TC",serif;
+  --page:linear-gradient(#d7dfe9 1px,transparent 1px) 0 0/100% 28px, linear-gradient(90deg,#d7dfe9 1px,transparent 1px) 0 0/28px 100%, #e8edf3;
+  color-scheme:light;
+}
+html[data-skin="c"]{
+  --bg:#ffffff; --surface:#fff; --surface-2:#f4f4f4; --line:#111; --fg:#111; --muted:#555;
+  --accent:#ff2d6f; --accent-2:#111; --on-accent:#fff; --good:#0a8f4a; --bad:#d6002f; --hl:#ffe3ec;
+  --radius:0px; --bw:3px; --shadow:5px 5px 0 #111; --sheet:#fff;
+  --font-display:"Anton","Noto Serif TC",sans-serif; --font-body:"Noto Sans TC",sans-serif; --font-head:"Noto Serif TC",serif;
+  --page:#fff;
+  color-scheme:light;
+}
+/* ---------- palettes（每個樣式三套配色） ---------- */
+html[data-skin="a"][data-pal="2"]{
+  --page:radial-gradient(1000px 520px at 85% -10%, #d9d3ff 0%, transparent 60%), radial-gradient(800px 480px at -10% 110%, #cfe7ff 0%, transparent 55%), #f4f2ff;
+  --bg:#f4f2ff; --surface:rgba(255,255,255,.72); --surface-2:rgba(91,91,214,.08); --line:rgba(91,91,214,.22);
+  --fg:#1e1b4b; --muted:#5f5b8f; --accent:#5b5bd6; --accent-2:#a24fd1; --on-accent:#fff;
+  --good:#16834b; --bad:#c23652; --hl:rgba(91,91,214,.12); --sheet:#fbfaff;
+  --shadow:0 0 0 1px var(--line), 0 10px 30px rgba(60,50,160,.12); color-scheme:light;
+}
+html[data-skin="a"][data-pal="3"]{
+  --page:radial-gradient(1000px 520px at 85% -10%, #ffd3e2 0%, transparent 60%), radial-gradient(800px 480px at -10% 110%, #e3dcff 0%, transparent 55%), #fff5f8;
+  --bg:#fff5f8; --surface:rgba(255,255,255,.75); --surface-2:rgba(224,68,124,.07); --line:rgba(224,68,124,.22);
+  --fg:#3a1f2e; --muted:#80596b; --accent:#d93f78; --accent-2:#7a5cf0; --on-accent:#fff;
+  --good:#16834b; --bad:#c2273f; --hl:rgba(217,63,120,.1); --sheet:#fffafc;
+  --shadow:0 0 0 1px var(--line), 0 10px 30px rgba(160,40,90,.1); color-scheme:light;
+}
+/* 從另一個線上版本合併進來的配色：A 的兩套深色，以及 B 的兩套（B 目前不顯示按鈕） */
+html[data-skin="a"][data-pal="4"]{
+  --page:radial-gradient(1200px 600px at 80% -10%, #6b1f4a 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #3d1c5c 0%, transparent 55%), #1f0d1c;
+  --bg:#1f0d1c; --fg:#fbeaf0; --muted:#c9a6b6; --line:rgba(255,190,210,.24);
+  --accent:#ffb3c7; --accent-2:#ffd38a; --on-accent:#2a0f1f; --hl:rgba(255,179,199,.16); --sheet:#2a1226;
+}
+html[data-skin="a"][data-pal="5"]{
+  --page:radial-gradient(1200px 600px at 80% -10%, #0f4a4a 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #1a2f6b 0%, transparent 55%), #07161a;
+  --bg:#07161a; --fg:#e6fbf5; --muted:#93bdb3; --line:rgba(140,240,210,.22);
+  --accent:#6ff0c8; --accent-2:#8fb8ff; --on-accent:#04201a; --hl:rgba(111,240,200,.14); --sheet:#0e2328;
+}
+html[data-skin="b"][data-pal="2"]{
+  --page:linear-gradient(#ecd6dd 1px,transparent 1px) 0 0/100% 28px, linear-gradient(90deg,#ecd6dd 1px,transparent 1px) 0 0/28px 100%, #f6ecef;
+  --bg:#f6ecef; --surface:#fffafb; --surface-2:#f8eef1; --line:#dcbcc6; --fg:#3a2230; --muted:#7d5a69;
+  --accent:#c2416b; --accent-2:#c2416b; --hl:#ffd1dc; --shadow:2px 2px 0 #e3c6cf; --sheet:#fdf6f8;
+}
+html[data-skin="b"][data-pal="3"]{
+  --page:linear-gradient(#d5e0cc 1px,transparent 1px) 0 0/100% 28px, linear-gradient(90deg,#d5e0cc 1px,transparent 1px) 0 0/28px 100%, #e9efe4;
+  --bg:#e9efe4; --surface:#fbfdf9; --surface-2:#f0f5ec; --line:#b9c9ae; --fg:#22301f; --muted:#5a6b55;
+  --accent:#3f7a4f; --accent-2:#3f7a4f; --hl:#ffe9a8; --shadow:2px 2px 0 #cbd8c1; --sheet:#f7faf3;
+}
+html[data-skin="c"][data-pal="2"]{--accent:#ffd400; --on-accent:#111; --hl:#fff6b8; --page:#fffdf2; --sheet:#fffdf2; --surface:#fffdf2}
+html[data-skin="c"][data-pal="3"]{--accent:#2846ff; --on-accent:#fff; --hl:#e3e8ff; --page:#f7f8ff; --sheet:#fff}
+html[data-skin="b"]{--input-bg:#fff;--radius-sm:3px;--glass:none;--warn:#b26b00}
+html[data-skin="a"][data-pal="2"],html[data-skin="a"][data-pal="3"]{--input-bg:rgba(255,255,255,.8);--glass:blur(10px);--warn:#a05a00}
