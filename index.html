@@ -284,8 +284,9 @@ html.reduce-motion .carousel-card{transition:none}
       <div class="bulk"><button class="btn btn-sm" data-bulk="dice" type="button"><i class="ico ico-rand"></i> 全部隨機</button><button class="btn btn-sm" data-bulk="clear" type="button"><i class="ico ico-clear"></i> 全部清空</button></div>
     </div>
     <div class="field" data-field="manager.name">
-      <div class="field-head"><span class="field-name">名字</span><span class="field-tools"></span></div>
-      <input class="text-in" id="mgr-name" maxlength="12" placeholder="輸入名字，或按右邊的隨機">
+      <div class="field-head"><label class="field-name" for="mgr-name">名字<small>必填</small></label><span class="field-tools"></span></div>
+      <input class="text-in" id="mgr-name" maxlength="12" aria-describedby="mgr-note" placeholder="輸入名字，或按右邊的隨機">
+      <div role="status" id="mgr-note" style="color:var(--warn)"></div>
     </div>
     <div class="field" data-field="manager.savings">
       <div class="field-head"><label class="field-name" for="mgr-savings">你的存款<small>自己的錢，不是公司資金；沒填就是 $10,000</small></label><span class="field-tools"></span></div>

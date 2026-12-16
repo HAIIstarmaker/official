@@ -11,7 +11,7 @@
 
   // ---------- 開局資料 ----------
   const setup = {
-    manager: { name: '陸銘', avatar: D.avatars[0].url, gender: '', age: 28, savings: '', identity: '', home: '', reason: '', gift: '', looks: [], outfit: [], traits: [], flaws: [], item: '',
+    manager: { name: '', avatar: D.avatars[0].url, gender: '', age: 28, savings: '', identity: '', home: '', reason: '', gift: '', looks: [], outfit: [], traits: [], flaws: [], item: '',
       personal: { 顏值: 72, 演技: 55, 口才: 80, 魅力: 76, 體力: 85 }, business: { 識人: 78, 企劃: 82, 談判: 70, 公關: 68 } },
     group: { ...U.clone(D.teams.boy.group), status: '', vibe: '' },
     company: { name: '', scale: '', background: '' },
@@ -336,8 +336,18 @@
   }
   // 接手倒閉公司路線要自己取公司名，沒填不能建立
   const companyMissing = () => SM.State.routeOf({ manager: setup.manager }) === 'bankrupt' && !setup.company.name.trim();
+  // 經紀人名字必填：整個遊戲的 AI 都用這個名字稱呼玩家
+  const managerMissing = () => !setup.manager.name.trim();
   function checkStep(n) {
     feedback();
+    if (n > 1 && managerMissing()) {
+      if (step !== 1) goStep(1, true);
+      $('#mgr-note').textContent = '請先填名字，或按右邊的隨機。';
+      $('#mgr-name').setAttribute('aria-invalid', 'true');
+      $('#mgr-name').focus();
+      SM.UI.toast('還沒填經紀人名字，填好才能繼續。', true);
+      return false;
+    }
     const custom = setup.team === 'custom';
     const target = custom && n > 3 && rosterIssues().length ? 3 : custom && n > 4 && takenGroup(setup.group.name) ? 4 : 0;
     if (!target && n > 4 && companyMissing()) {
@@ -642,7 +652,6 @@
     ];
     $('#summary').innerHTML = rows.map(([k, v]) => `<div class="sum-row"><span class="k">${k}</span><span>${esc(v)}</span></div>`).join('');
     const warns = [];
-    if (!setup.manager.name.trim()) warns.push('經紀人還沒有名字（會先叫「經紀人」）');
     if (!g.name.trim()) warns.push('團名是空的（會先叫「未命名團體」）');
     const blank = setup.members.filter(m => !m.name.trim()).length;
     if (blank) warns.push(`有 ${blank} 位團員沒有名字（會先叫「團員1」這樣的名字）`);
@@ -888,6 +897,9 @@
 
   // ---------- 初始化 ----------
   bindText('mgr-name', 'manager.name', () => U.pick(D.names.manager));
+  const clearManagerNote = () => { if (!managerMissing()) { $('#mgr-note').textContent = ''; $('#mgr-name').removeAttribute('aria-invalid'); } };
+  $('#mgr-name').addEventListener('input', clearManagerNote);
+  $('#mgr-name').closest('.step').addEventListener('click', () => setTimeout(clearManagerNote)); // 按隨機或全部隨機
   bindText('group-name', 'group.name', () => setup.team === 'custom' ? randomGroup() : U.pick(D.names.group));
   $('#group-name').addEventListener('input', feedback);
   bindText('company-name', 'company.name', () => U.pick(D.names.company));
