@@ -10,20 +10,23 @@
   // ---------- 欄位規則（* 代表任何一個名字，例如任何一位成員） ----------
   const RULES = [
     // 時間、地點、行程由程式管（照 demo：第幾週・星期・上午／下午／晚上），AI 不能直接改
-    { path: '公司.資金', type: 'int', min: -99999999, max: 9999999999, maxStep: 50000 }, // 暫定：AI 一回合最多改 5 萬，大筆收支由程式算（通告等）
-    { path: '團體.粉絲', type: 'int', min: 0, max: 999999999, maxStep: 20000 },
+    { path: '公司.資金', type: 'int', min: -99999999, max: 9999999999, maxStep: 100000 }, // AI 一回合最多改 10 萬，大筆收支由程式算（通告等）
+    { path: '團體.粉絲', type: 'int', min: 0, max: 999999999, maxStep: 40000 },
     { path: '團體.口碑', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '經紀人.個人條件.*', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '經紀人.經紀能力.*', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '團體.人氣', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '成員.*.體力', type: 'int', min: 0, max: 100, maxStep: 30 },
     { path: '成員.*.壓力', type: 'int', min: 0, max: 120, maxStep: 30 }, // 可以超過 100：每個人的臨界點不同（12/14 決定）
-    { path: '成員.*.好感度', type: 'int', min: 0, max: 100, maxStep: 15 },
+    { path: '成員.*.好感度', type: 'int', min: -100, max: 100, maxStep: 10, decimals: 1, hint: '負的是反感' },
+    // 團員以外的角色（周以安、劇情裡有名字的人）：第一次在場時建檔，規則跟團員一樣
+    { path: '角色.*.好感度', type: 'int', min: -100, max: 100, maxStep: 10, decimals: 1, hint: '負的是反感' },
+    { path: '角色.*.心聲', type: 'text', maxLen: 50 },
     { path: '成員.*.人氣', type: 'int', min: 0, max: 100, maxStep: 10 },
     { path: '成員.*.技能.*', type: 'int', min: 0, max: 100, maxStep: 5 },
-    { path: '成員.*.心聲', type: 'text', maxLen: 200 },
+    { path: '成員.*.心聲', type: 'text', maxLen: 50 },
     // 劇情把成員帶到別的地點時才填；時段一過，程式會清掉，回到照行程
-    { path: '成員.*.臨時地點', type: 'enum', get values() { return Object.keys(SM.World?.LOC || {}); }, hint: '只有劇情讓這位成員去了行程以外的地點時才填，填他現在所在的地點；時段一過會自動清掉' }
+    { path: '成員.*.臨時地點', type: 'enum', get values() { return Object.keys(SM.World?.LOC || {}); }, hint: '只有劇情讓成員去了行程以外的地方才填，時段一過會自動清掉' }
   ];
   const SKILLS = ['歌唱', '舞蹈', '表演', '魅力', '綜藝', '創作'];
   const MARKETS = Object.freeze({
@@ -76,6 +79,28 @@
     return setup.managerBio || managerBio(setup.manager);
   }
 
+  // ---------- 團員以外的角色 ----------
+  // NPC 名單：有專屬圖片、開局就建檔的角色。以後要加 NPC，在這裡多加一筆就好。
+  const NPCS = Object.freeze([
+    Object.freeze({ name: '周以安', 身分: '盛景娛樂・偶像部主管', avatar: 'NPC/老闆.jpeg', 好感度: 15 })
+  ]);
+  // 劇情裡第一次出現的其他角色，起始好感由判定 AI 看關係給，程式限制在這個範圍
+  const ROLE_START = Object.freeze({ min: -10, max: 40, fallback: 0 });
+  // 職稱、泛稱、代名詞不能當成角色名字（記憶整理也用同一份）
+  const GENERIC_NAME = /^(?:經紀人|玩家|成員|團員|其他成員|全體成員|全員|隊長|隊友|主管|偶像部主管|上司|老闆|總裁|董事長|助理|導演|製作人|記者|工作人員|粉絲|路人|對方|大家|他們|她們|我|你|他|她|NPC|user)$/i;
+  const validName = n => typeof n === 'string' && n.trim().length >= 2 && n.trim().length <= 12 && !/^__|[.]/.test(n.trim()) &&
+    !RESERVED.includes(n.trim()) && !GENERIC_NAME.test(n.trim());
+  // 開局建好 NPC 的檔案；舊存檔和舊回合的快照沒有「角色」，用到時補上
+  function ensureRoles(state) {
+    if (!U.isObj(state)) return state;
+    if (!U.isObj(state.角色)) state.角色 = {};
+    for (const npc of NPCS) {
+      if (!own(state.成員, npc.name) && !own(state.角色, npc.name)) state.角色[npc.name] = { 好感度: npc.好感度, 身分: npc.身分 };
+    }
+    return state;
+  }
+  const npcOf = name => NPCS.find(npc => npc.name === name) || null;
+
   function safeName(name) {
     let n = String(name || '').trim().replace(/\./g, '・').slice(0, 20);
     if (RESERVED.includes(n)) n = n + '_';
@@ -95,11 +120,12 @@
   }
 
   // ---------- 由開場設定建立初始狀態 ----------
+  const INITIAL_FUNDS = 350000;
   function createInitialState(setup) {
     const s = setup || {};
     const mgr = s.manager || {};
     const grp = s.group || {};
-    const company = { 資金: 350000, 路線: routeOf(s) };
+    const company = { 資金: INITIAL_FUNDS, 路線: routeOf(s) };
     for (const [source, target] of [['name', '名稱'], ['scale', '規模'], ['background', '背景']]) {
       if (typeof s.company?.[source] === 'string') company[target] = s.company[source];
     }
@@ -138,7 +164,8 @@
         經紀能力: U.clone(mgr.business || { 識人: 70, 企劃: 70, 談判: 70, 公關: 70 })
       },
       團體: { 團名: grp.name || '未命名團體', 定位: grp.concept || '', 粉絲: 85000, 人氣: 62, 口碑: 70 },
-      成員: members
+      成員: members,
+      角色: ensureRoles({ 成員: members, 角色: {} }).角色
     };
   }
 
@@ -161,7 +188,8 @@
     return null;
   }
   function parseJudgeOutput(text) {
-    const raw = extractJson(text);
+    // 判定會先寫 <thinking>，裡面可能有大括號，先拿掉再找 JSON
+    const raw = extractJson(SM.Preset?.stripThinking ? SM.Preset.stripThinking(text) : String(text || '').replace(/<(thinking|think)>[\s\S]*?<\/\1>/gi, ''));
     if (!raw) return { ok: false, error: '回覆裡找不到 JSON' };
     let data;
     try { data = JSON.parse(raw); } catch (e) { return { ok: false, error: 'JSON 格式錯誤：' + e.message }; }
@@ -170,7 +198,7 @@
     if (data.changes !== undefined && !Array.isArray(data.changes)) warnings.push('changes 不是陣列，已忽略');
     const changes = Array.isArray(data.changes) ? data.changes : [];
     // 心聲也轉成一般的變化，走同一套檢查
-    if (U.isObj(data.voices)) Object.entries(data.voices).forEach(([name, v]) => changes.push({ path: `成員.${name}.心聲`, op: 'set', value: v, reason: '心聲' }));
+    if (U.isObj(data.voices)) Object.entries(data.voices).forEach(([name, v]) => changes.push({ path: `成員.${name}.心聲`, op: 'set', value: v, reason: '心聲', voice: true }));
     // 經過時間（暫定只收這三種；沒給就照推進速度）
     const TIMES = ['不變', '下一個時段', '隔天'];
     let time = null;
@@ -182,7 +210,54 @@
       (assessment.events !== undefined && !Array.isArray(assessment.events)))) {
       return { ok: false, error: 'assessment 格式不正確', warnings };
     }
-    return { ok: true, changes, time, assessment, extra: data, warnings };
+    return { ok: true, changes, time, assessment, roster: rosterOf(data), extra: data, warnings };
+  }
+  // 判定 AI 回報的在場角色、互動對象、新角色起始好感、加好友。名字先過濾，套用時再對照團員和角色。
+  function rosterOf(data) {
+    const name = v => typeof v === 'string' && validName(v) ? v.trim() : '';
+    const text = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+    const present = Array.isArray(data.present) ? [...new Set(data.present.map(name).filter(Boolean))].slice(0, 12) : null;
+    const newFavor = {};
+    if (U.isObj(data.newFavor)) {
+      for (const [k, v] of Object.entries(data.newFavor)) {
+        const n = name(k), num = typeof v === 'number' ? v : Number(v);
+        if (n && Number.isFinite(num)) newFavor[n] = U.clamp(Math.round(num), ROLE_START.min, ROLE_START.max);
+      }
+    }
+    const addFriend = (Array.isArray(data.addFriend) ? data.addFriend : []).filter(U.isObj)
+      .map(f => ({ name: name(f.name), nickName: text(f.nickName ?? f.nickname, 20), onlineStyle: text(f.onlineStyle, 120) }))
+      .filter(f => f.name).slice(0, 5);
+    return { present, focus: name(data.focus), newFavor, addFriend };
+  }
+  // 在場或加好友的新角色先建檔（好感用判定給的起始值），同一回合的好感變化才套得上
+  // 判定直接改某個有名字角色的好感（例如手機好友）也先建檔，每個角色都有好感
+  function withRoles(state, roster, changes = []) {
+    const next = ensureRoles(U.clone(state));
+    const manager = next.經紀人?.姓名;
+    const changed = (Array.isArray(changes) ? changes : []).map(c => /^角色\.([^.]+)\.(?:好感度|心聲)$/.exec(typeof c?.path === 'string' ? c.path : '')?.[1]).filter(n => n && validName(n));
+    for (const n of [...(roster?.present || []), ...(roster?.addFriend || []).map(f => f.name), ...changed]) {
+      if (n === manager || own(next.成員, n) || own(next.角色, n)) continue;
+      next.角色[n] = { 好感度: own(roster.newFavor, n) ? roster.newFavor[n] : ROLE_START.fallback };
+    }
+    return next;
+  }
+  // 每個有名字的角色都有心聲：團員存在團員底下，其他角色存在角色底下（還沒建檔的會先建檔）。
+  // 「記者」「路人」這類稱呼不是名字，直接略過，不算被擋下。
+  function routeVoices(state, changes) {
+    const manager = state?.經紀人?.姓名;
+    return (Array.isArray(changes) ? changes : []).flatMap(c => {
+      if (!c?.voice) return [c];
+      const name = /^成員\.(.+)\.心聲$/.exec(c.path)?.[1] || '';
+      if (own(state?.成員, name)) return [c];
+      if (!validName(name) || name === manager) return [];
+      return [{ ...c, path: `角色.${name.trim()}.心聲` }];
+    });
+  }
+  // 存在回合上的在場名單：只留團員和已建檔的角色
+  function rosterRecord(state, roster) {
+    const known = n => own(state.成員, n) || own(state.角色, n);
+    const who = (roster.present || []).filter(known);
+    return { loc: state.世界?.目前地點 || '', who, focus: who.includes(roster.focus) ? roster.focus : '' };
   }
 
   function checkWork(state, member, activityType) {
@@ -341,7 +416,7 @@
 
   // ---------- 套用變化（核心：所有數值都從這裡進） ----------
   function applyChanges(state, changes, { protectedPaths = new Set(), numericDeltasOnly = false } = {}) {
-    const next = U.clone(state);
+    const next = ensureRoles(U.clone(state));
     const applied = [], rejected = [];
     const MAX_CHANGES = 60; // 一回合最多看 60 條，防止 AI 灌爆（一條一條加到滿）
     const list = Array.isArray(changes) ? changes : [];
@@ -355,20 +430,25 @@
       const rule = findRule(path);
       if (!rule) return reject('這個欄位不能由 AI 修改，或不存在');
       if (path.split('.').some(k => k === '__proto__' || k === 'constructor' || k === 'prototype')) return reject('不合法的欄位名稱');
-      // 舊存檔的成員沒有臨時地點，當成空的
-      const before = U.getPath(next, path) ?? (/^成員\.[^.]+\.臨時地點$/.test(path) && U.isObj(U.getPath(next, path.replace(/\.臨時地點$/, ''))) ? '' : undefined);
+      // 舊存檔的成員沒有臨時地點、角色還沒有心聲，都當成空的
+      const before = U.getPath(next, path) ?? (/^(?:成員\.[^.]+\.臨時地點|角色\.[^.]+\.心聲)$/.test(path) && U.isObj(U.getPath(next, path.replace(/\.(?:臨時地點|心聲)$/, ''))) ? '' : undefined);
       if (before === undefined) return reject('狀態裡沒有這個欄位（例如成員名字打錯）');
       if (rule.type === 'int' ? typeof before !== 'number' : typeof before !== 'string') return reject('欄位型別不對');
       const op = ch.op === 'set' ? 'set' : ch.op === 'add' || ch.op === undefined ? 'add' : null;
       if (!op) return reject(`不認得的操作「${ch.op}」`);
       if (numericDeltasOnly && rule.type === 'int' && op !== 'add') return reject('填表 AI 的數值欄位只能回傳增減量');
       const reason = String(ch.reason || '').slice(0, 120);
+      if (path === '公司.資金' && /經紀人.{0,6}(?:薪資|薪水|薪酬|月薪|底薪|抽成|業績獎金)|老闆.{0,5}分紅|分紅給老闆/.test(reason)) {
+        return reject('經紀人薪資與老闆分紅由月底結算處理');
+      }
       let after, note = '';
 
       if (rule.type === 'int') {
         const v = typeof ch.value === 'number' ? ch.value : (typeof ch.value === 'string' && ch.value.trim() !== '' ? Number(ch.value) : NaN);
         if (!Number.isFinite(v)) return reject('數值欄位收到的不是數字');
-        let delta = op === 'add' ? Math.round(v) : Math.round(v) - before;
+        // decimals：好感可以有一位小數（其他數值照舊整數）
+        const k = 10 ** (rule.decimals || 0), snap = x => Math.round(x * k) / k;
+        let delta = op === 'add' ? snap(v) : snap(v) - before;
         if (rule.maxStep != null) {
           // 同一欄位這回合已經變了多少：合計不能超過單次上限（擋「拆成很多條小的加」）
           const used = touched[path] || 0;
@@ -376,7 +456,7 @@
           if (Math.abs(delta) > rule.maxStep) { note = `單次變化超過 ${rule.maxStep}，已限制`; delta = Math.sign(delta) * rule.maxStep; }
           if (Math.abs(delta) > Math.max(0, room)) { note = `這回合合計超過 ${rule.maxStep}，已限制`; delta = Math.sign(delta) * Math.max(0, room); }
         }
-        after = before + delta;
+        after = snap(before + delta);
         const clamped = U.clamp(after, rule.min, rule.max);
         if (clamped !== after) { note = (note ? note + '；' : '') + `超出範圍 ${rule.min}～${rule.max}，已限制`; after = clamped; }
         if (rule.maxStep != null) touched[path] = (touched[path] || 0) + after - before;
@@ -507,7 +587,7 @@
   // 把最後一層退回它開始前（不拿掉這一層）
   function toStart(g, t) {
     const phone = g.world?.phone;
-    g.state = U.clone(t.snapshot);
+    g.state = ensureRoles(U.clone(t.snapshot)); // 舊存檔的回合副本沒有「角色」，退回時補上
     g.world = worldTable(t.worldSnapshot);
     if (phone) { g.world.phone = phone; SM.Phone?.rollbackFloor?.(g.world, t.id); }
     if (SM.Memory) SM.Memory.rollback(g, t.id);
@@ -562,6 +642,7 @@
       if (!g || g.format !== 'starmaker-game') throw new Error('不是 STAR MAKER 的遊戲資料');
       game = U.clone(g);
       if (SM.World) SM.World.migrate(game); // 舊存檔（用「旬」的版本）補上新欄位
+      ensureRoles(game.state);
       compactTurns(game);
       SM.World?.checkBankruptcy?.(game.state,game.world,game.setup);
       if (SM.Memory) SM.Memory.ensure(game);
@@ -622,8 +703,11 @@
       if (judgeText != null) parsed = parseJudgeOutput(judgeText);
       const structured = !!contractResult || activityId !== undefined || !Array.isArray(events) || events.length > 0 || parsed.assessment?.activityId || game.state.世界?.目前活動?.status === 'running';
       const numericDeltasOnly = judgeText != null;
-      const result = contractResult || (structured ? settleTurn(game.state, game.world, activityId, events, parsed, numericDeltasOnly)
-        : parsed.ok ? applyChanges(game.state, parsed.changes, { numericDeltasOnly }) : { state: game.state, applied: [], rejected: [] });
+      if (parsed.ok) parsed.changes = routeVoices(game.state, parsed.changes);
+      const roster = parsed.ok && parsed.roster ? parsed.roster : null;
+      const base = roster ? withRoles(game.state, roster, parsed.changes) : game.state;
+      const result = contractResult || (structured ? settleTurn(base, game.world, activityId, events, parsed, numericDeltasOnly)
+        : parsed.ok ? applyChanges(base, parsed.changes, { numericDeltasOnly }) : { state: base, applied: [], rejected: [] });
       if(contractResult&&!validContractResult(contractResult,game))return {ok:false,status:'invalid',error:'危機結算資料不完整或已變更，保留原遊戲資料'};
       const warnings = [...(parsed.warnings || []), ...(result.warnings || [])];
       if (!structured && parsed.assessment?.events?.length) warnings.push('尚未確認的候選事件未套用');
@@ -637,6 +721,9 @@
       turn.narrative = narrative;
       turn.options = options;
       game.state = result.state;
+      // 判定回報的在場角色跟著這一回合存，重寫、換版本、讀檔都對得上
+      if (roster?.present && !contractResult) turn.present = rosterRecord(game.state, roster);
+      if (roster?.addFriend.length && !contractResult) turn.addFriend = U.clone(roster.addFriend);
       if (structured) game.world = result.world;
       turn.judge = judge;
       // 判定 AI 回報的其他團消息，記進對手紀錄（撤回這回合時跟著世界資料一起退回）
@@ -654,7 +741,7 @@
     rollbackLastTurn() {
       if (!game || !game.turns.length) return null;
       const t = game.turns.pop();
-      game.state = t.snapshot;
+      game.state = ensureRoles(t.snapshot); // 舊存檔的回合副本沒有「角色」，退回時補上
       if (t.worldSnapshot) {
         // 小手機不在樓層副本裡：保留現在這一份，再照樓層變更紀錄退回這層樓動過的部分（舊存檔的副本還帶著小手機就照舊整包換回）
         const phone = game.world?.phone;
@@ -704,7 +791,7 @@
     onChange: fn => bus.on('change', fn)
   };
 
-  SM.State = { RULES, SKILLS, MARKETS, marketOf, routeOf, safeName, findRule, createInitialState, parseJudgeOutput, applyChanges, extractJson, scoreDelta, checkWork, calculateActivity, calculateEvent };
+  SM.State = { RULES, NPCS, ROLE_START, validName, ensureRoles, npcOf, SKILLS, MARKETS, INITIAL_FUNDS, marketOf, routeOf, safeName, findRule, createInitialState, parseJudgeOutput, applyChanges, extractJson, scoreDelta, checkWork, calculateActivity, calculateEvent };
   SM.State.managerBio = managerBio;
   SM.State.initialAffinity = initialAffinity;
   // 舊存檔與 AI 仍用完整原文，畫面只顯示關係名稱。玩家自填的括號保留。

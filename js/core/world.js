@@ -145,7 +145,7 @@
       對手: [...(bankrupt ? agencyRows(setup) : otherPresetRows(setup)), ...U.clone(RIVALS)],
       月初粉絲: 85000, 月初口碑: 70, 上月名次: null, // null＝未上榜
       初始存款: Number.isSafeInteger(setup?.manager?.savings) ? setup.manager.savings : 10000,
-      本月事件: [], 本月收入: 0,
+      本月事件: [], 本月收入: 0, 月初資金: SM.State.INITIAL_FUNDS,
       對手紀錄: [], 對手已結算: [], // 劇情裡其他團的消息；月報已經算過的消息 id
       刻: 0
     };
@@ -315,6 +315,19 @@
     return act === '創作' ? FREE_PLACE : ACT[act] || DORM;
   };
   const membersAt = (st, loc) => Object.keys(st.成員 || {}).filter(n => locOf(st, n) === loc);
+  // 現在誰在場（團員和其他角色同一份名單）：最新一回合判定記下的名單，地點還一樣就用它；
+  // 換了地點、舊存檔或還沒有回合時，退回照行程算的團員。地圖和通告照舊用 membersAt。
+  function presentNow(game) {
+    const st = game?.state || {}, loc = st.世界?.目前地點 || '';
+    const scheduled = membersAt(st, loc);
+    const rec = (game?.turns || []).filter(t => t.status === 'done').at(-1)?.present;
+    if (!rec || !Array.isArray(rec.who) || rec.loc !== loc) return { who: scheduled, focus: scheduled[0] || '', fromTurn: false, scheduled };
+    const known = n => has(st.成員, n) || has(st.角色, n);
+    const who = rec.who.filter(known);
+    return { who, focus: who.includes(rec.focus) ? rec.focus : who[0] || '', fromTurn: true, scheduled };
+  }
+  // 給 AI 的在場名單：判定記下的角色，加上照行程應該在這裡的團員
+  const presentForPrompt = game => { const p = presentNow(game); return [...new Set([...p.scheduled, ...p.who])]; };
   const actOf = (st, name) => {
     const member = has(st.成員, name) ? st.成員[name] : null;
     const date = dateOf(st);
@@ -890,6 +903,38 @@
     }
     return !signal?.aborted&&!monthPending(read());
   }
+  const PAY = Object.freeze({ base: 30000, commissionPct: 3, dividendPct: 5 });
+  function payTerms(route) {
+    return route === 'bankrupt'
+      ? `公司老闆沒有底薪。月底從當月公司資金淨增加額提取 ${PAY.dividendPct}% 作為個人分紅，沒有增加就不分紅。`
+      : `盛景每月底支付經紀人底薪 $${PAY.base.toLocaleString('en-US')}，另加當月通告淨實收的 ${PAY.commissionPct}% 作為獎金，不扣團隊營運資金。`;
+  }
+
+  // 只在本月報表首次建立時結算。錢包直接讀取報表，重刷 AI 內容不再發錢。
+  function settlePersonalPay(st, world) {
+    const funds = st.公司.資金;
+    let pay;
+    if (st.公司.路線 === 'bankrupt') {
+      const profit = Math.max(0, funds - (world.月初資金 ?? funds));
+      const amount = Math.min(Math.max(0, funds), Math.round(profit * PAY.dividendPct / 100));
+      pay = { kind: 'dividend', profit, rate: PAY.dividendPct, amount };
+      st.公司.資金 -= amount;
+    } else {
+      const receipts = Math.max(0, world.本月收入);
+      const bonus = Math.round(receipts * PAY.commissionPct / 100);
+      pay = { kind: 'salary', base: PAY.base, receipts, rate: PAY.commissionPct, bonus, amount: PAY.base + bonus };
+    }
+    world.月初資金 = st.公司.資金;
+    return pay;
+  }
+  function payDetail(pay) {
+    const money = n => '$' + Number(n).toLocaleString('en-US');
+    if (pay.kind === 'dividend') return pay.amount
+      ? `公司資金淨增 ${money(pay.profit)}，分紅 ${pay.rate}%`
+      : '本月無可分配盈餘';
+    return `底薪 ${money(pay.base)} ＋ 通告獎金 ${money(pay.bonus)}（${pay.rate}%）`;
+  }
+
   function monthEnd(st, world, month, year = st.世界.年) {
     if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 1) {
       return fail('invalid', '月報年月無效');
@@ -925,6 +970,7 @@
       m: month, y: year, rank, rd: Number.isInteger(rank) && Number.isInteger(world.上月名次) ? world.上月名次 - rank : null, prev: world.上月名次 ?? null,
       fans: st.團體.粉絲, fd: st.團體.粉絲 - world.月初粉絲,
       inc: world.本月收入, rep: st.團體.口碑, repd: st.團體.口碑 - world.月初口碑,
+      personalPay: settlePersonalPay(st, world),
       annualEvents: world.本月事件.slice(),
       rivalNews: rivalMonthNews(world, year, month),
       ev, comeback, nowBack: [...(st.世界.本月回歸 || [])], tired: tired ? `${tired[0]}（壓力 ${tired[1].壓力}）` : '',
@@ -1203,7 +1249,9 @@
     st.公司 ||= {};
     st.公司.路線 ||= SM.State.routeOf(setup);
     delete st.公司.排行榜名次; // 舊版欄位：名次改由排行榜即時計算
-    if (st.公司.資金 == null) st.公司.資金 = 350000;
+    if (st.公司.資金 == null) st.公司.資金 = SM.State.INITIAL_FUNDS;
+    // 舊局沒有月初餘額，從讀取時起算，避免把以前的存款重算成當月獲利。
+    if (!Number.isSafeInteger(world.月初資金)) world.月初資金 = st.公司.資金;
     for (const [field, key] of [['名稱', 'name'], ['規模', 'scale'], ['背景', 'background']]) {
       if (st.公司[field] == null) st.公司[field] = typeof setup?.company?.[key] === 'string' ? setup.company[key] : '';
     }
@@ -1279,7 +1327,7 @@
     return game;
   }
 
-  SM.World = { GIG_ACT, gigPassed, gigWhen, memberGigs, fixGigDate, fixGigDates, DRAMA_GIGS, DRAMA_ACT, gigActivityType, yearText, monthText, ymText, MONTHS, zhMonth, migrate, ZONES, LOC, OFFICE, mapFor, placeLabel, AGENCY, OUTSIDERS, ACT, ACTS, DAYS, SLOTS, WEEKS_PER_MONTH, COLORS, GIGS, RIVALS, SPEED_LABEL, defaultSchedule, color, initial,
+  SM.World = { payTerms, payDetail, GIG_ACT, gigPassed, gigWhen, memberGigs, fixGigDate, fixGigDates, DRAMA_GIGS, DRAMA_ACT, gigActivityType, yearText, monthText, ymText, MONTHS, zhMonth, migrate, ZONES, LOC, OFFICE, mapFor, placeLabel, AGENCY, OUTSIDERS, ACT, ACTS, DAYS, SLOTS, WEEKS_PER_MONTH, COLORS, GIGS, RIVALS, SPEED_LABEL, defaultSchedule, color, initial,
     PROGRAMS, showCandidates, showPlans, planShow, showBrief, endingFor, checkBankruptcy,
-    dateOf, dayIdx, timeText, sceneText, advance, endDay, nextDay, locOf, membersAt, actOf, myScore, influence, ranking, myRank, rankText, agencyGroup, PRESET_GROUPS, addRivalNews, rivalNews, rivalEvidence, rivalMonth, RIVAL_LEVELS, RIVAL_MEMBERS, planRivals, publishRivals, rivalMonthNews, lastTrouble, acceptGig, settleGigPayment, checkActivity, beginActivity, settleActivity, registerEvent, settleEvent, monthEnd, initMonthWork, monthPending, pendingMonth, completeMonthTask, runMonthTasks, MONTH_TASKS, yearEnd, yearAwards, AWARD_RULES, fallbackAdvice };
+    dateOf, dayIdx, timeText, sceneText, advance, endDay, nextDay, locOf, membersAt, presentNow, presentForPrompt, actOf, myScore, influence, ranking, myRank, rankText, agencyGroup, PRESET_GROUPS, addRivalNews, rivalNews, rivalEvidence, rivalMonth, RIVAL_LEVELS, RIVAL_MEMBERS, planRivals, publishRivals, rivalMonthNews, lastTrouble, acceptGig, settleGigPayment, checkActivity, beginActivity, settleActivity, registerEvent, settleEvent, monthEnd, initMonthWork, monthPending, pendingMonth, completeMonthTask, runMonthTasks, MONTH_TASKS, yearEnd, yearAwards, AWARD_RULES, fallbackAdvice };
 })();

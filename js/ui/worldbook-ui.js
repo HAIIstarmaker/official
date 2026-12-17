@@ -14,7 +14,7 @@
 
   function portraitHtml(entry) {
     const assets = window.SM_IMAGES;
-    if (!assets || ![assets.captain, ...assets.presetMale, ...Object.values(assets.lumiere)].includes(entry.portrait)) return '';
+    if (!assets || !entry.portrait || ![assets.captain, assets.supervisor, ...assets.presetMale, ...Object.values(assets.lumiere)].includes(entry.portrait)) return '';
     return `<img class="wb-portrait" src="${esc(assets.url(entry.portrait))}" alt="${esc(entry.name)}肖像" width="56" height="56" loading="lazy">`;
   }
 

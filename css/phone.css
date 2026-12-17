@@ -684,3 +684,7 @@ button.phone-set-row{cursor:pointer}button.phone-set-row:hover{background:#00000
 .phone-story-author{display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;position:relative;z-index:2}
 .phone-story>header:not(.phone-story-art){z-index:3;padding-right:40px}
 .phone-story>[data-story-close]{z-index:4}
+
+/* 好友頁：加好友表單 */
+.phone-add-friend{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}.phone-add-friend summary{cursor:pointer;color:var(--accent,var(--fg));font-weight:600}
+.phone-add-friend form{display:grid;gap:8px;margin-top:8px}.phone-add-friend label{display:grid;gap:4px;font-size:.82rem;color:var(--muted)}.phone-add-friend .mbtn{justify-self:end}

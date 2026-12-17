@@ -105,7 +105,8 @@
       const game = G.view();
       ringId = call.id;
       const face = game.state.成員[call.member]?.頭像;
-      const photo = G.memberPhoto(typeof face === 'string' ? P.localPhoto(face) : '');
+      const npc = SM.State.npcOf?.(call.member);
+      const photo = G.memberPhoto(typeof face === 'string' ? P.localPhoto(face) : '') || (npc?.avatar && window.SM_IMAGES?.url ? window.SM_IMAGES.url(npc.avatar) : '');
       ringBox.innerHTML = `<p>來電</p>${portrait(call.member, photo, '團')}<h2 id="phone-ring-name" tabindex="-1" autofocus>${esc(call.member)}</h2>
         <div class="phone-ring-keys"><button type="button" class="phone-hangup" data-ring="declined" aria-label="拒接">${renderGlyph()}</button>
         <button type="button" class="phone-answer" data-ring="answer" aria-label="接聽">${renderGlyph()}</button></div>`;

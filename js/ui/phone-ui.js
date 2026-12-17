@@ -137,6 +137,7 @@
       + (id === trendApp(market) ? phone.posts.filter(post => post.kind === 'trending' && !P.isExample(post) && post.unread).length : 0)
       + (phone.socialNotices || []).filter(notice => notice.app === id).length;
     let panel = '', voiceDraft = '', chatTab = '', unreadOnly = false, story = -1, calendarDay = 0, giftBar = false;
+    let addFriendOpen = false; // 好友頁「加好友」表單有沒有打開，重畫時保持
     const openVoices = new Set(), danmuStart = new Map();
     let profileAlt = '';
     let profileApp = '', profileDraft = null, composing = false, cameraText = '', cameraShot = '', pendingPhoto = '';
@@ -224,6 +225,8 @@
     function faceOf(game, name, face = '') {
       if (Object.hasOwn(game.state.成員, name)) return G.memberPhoto(localAvatar(game.state.成員[name].頭像));
       if (name === (game.state.經紀人?.姓名 || '經紀人')) return localAvatar(game.setup?.manager?.avatar);
+      const npc = SM.State.npcOf?.(name);
+      if (npc?.avatar && IMG?.url) return IMG.url(npc.avatar);
       const taken = Object.values(game.state.成員).map(member => member.頭像);
       const pool = ['female', 'male'].includes(face) ? (IMG?.[face] || []).map(picture).filter(url => !taken.includes(url)) : [];
       return pool.length ? pool[hash(name) % pool.length] : '';
@@ -278,7 +281,7 @@
       const recent = (phone.calls || []).filter(item => !item.ringing).slice(-8).reverse();
       const answered = id => phone.messages.some(message => message.chat === `call:${id}` && message.sender);
       return `${recent.length ? `<h3>最近通話</h3><div class="phone-inbox">${recent.map(item => `<button type="button" class="phone-conversation" data-phone-call-log="${esc(item.id)}">${avatar(game, item.member)}<span class="phone-conversation-copy"><b>${esc(item.member)}</b><span>${item.incoming ? (answered(item.id) ? '來電' : item.endReason === 'declined' ? '已拒接' : '未接來電') : answered(item.id) ? '撥出' : '未接通'}</span></span><small>${esc(shortDate(item.date).split(' ').slice(-2).join(' '))}</small></button>`).join('')}</div>` : ''}
-        <h3>聯絡人</h3><div class="phone-inbox">${Object.keys(game.state.成員).map(name => `<button type="button" class="phone-conversation" data-phone-dial="${esc(name)}" aria-label="打電話給${esc(name)}">${avatar(game, name)}<span class="phone-conversation-copy"><b>${esc(name)}</b></span><span class="phone-dial">${renderGlyph('call')}</span></button>`).join('')}</div>`;
+        <h3>聯絡人</h3><div class="phone-inbox">${P.contacts(game).map(c => c.name).map(name => `<button type="button" class="phone-conversation" data-phone-dial="${esc(name)}" aria-label="打電話給${esc(name)}">${avatar(game, name)}<span class="phone-conversation-copy"><b>${esc(name)}</b></span><span class="phone-dial">${renderGlyph('call')}</span></button>`).join('')}</div>`;
     }
     function renderBrowser(game, phone) {
       const query = spacePage.startsWith('search:') ? spacePage.slice(7) : '';
@@ -309,7 +312,7 @@
     const thumb = (value, label) => P.cardText(value) ? `<span class="phone-photo-caption" style="--h:${hash(label) % 360}"><span>${esc(label)}</span></span>` : `<img src="${esc(G.memberPhoto(value))}" alt="" loading="lazy">`;
     const shareButtons = value => `<button class="mbtn" type="button" data-forward-photo="${esc(value)}">傳給別人</button><button class="mbtn ghost" type="button" data-share-photo="${esc(value)}">發到社群</button>`;
     function renderCamera(game, phone) {
-      const last = cards(phone)[0], names = ['我', ...Object.keys(game.state.成員)];
+      const last = cards(phone)[0], names = ['我', ...P.contacts(game).map(c => c.name)];
       const album = `<button type="button" class="phone-last-shot" data-phone-view="gallery" aria-label="打開相簿">${last ? thumb(...last) : renderGlyph('photos')}</button>`;
       if (cameraShot) return `<section class="phone-camera-app"><div class="phone-finder is-shot">${photoCard('', P.cardText(cameraShot))}</div>
         <div class="phone-shot-actions">${shareButtons(cameraShot)}</div>
@@ -369,7 +372,7 @@
       return `<p class="phone-bubble">${esc(msg.text)}</p>`;
     }
     function renderChat(game, phone) {
-      const chats = [[P.group, '團體群聊'], ...Object.keys(game.state.成員).map(name => [P.direct(name), name])];
+      const chats = [[P.group, '團體群聊'], ...P.contacts(game).map(c => [P.direct(c.name), c.name])];
       if (!chat) {
         const unreadTotal = phone.messages.filter(message => message.unread).length;
         const wechat = game.setup?.market === 'china';
@@ -382,7 +385,12 @@
           <button type="button" class="phone-set-row" data-phone-view="wallet">${renderGlyph('wallet')}<b>錢包</b><small>${P.walletBalance(game.world).toLocaleString('zh-TW')} 元</small><i aria-hidden="true">›</i></button></div>${tabs}`;
         if (chatTab === 'friends') return `<div class="phone-friends">${wechat ? '' : meCard(game, 'chat')}
           <h3>成員 ${Object.keys(game.state.成員).length}</h3>${Object.entries(game.state.成員).map(([name, member]) =>
-            `<button type="button" class="phone-friend" data-phone-chat="${esc(P.direct(name))}">${avatar(game, name)}<b>${esc(name)}</b><small>${esc(member.人設 || (member.定位 || []).join('・'))}</small></button>`).join('')}</div>${tabs}`;
+            `<button type="button" class="phone-friend" data-phone-chat="${esc(P.direct(name))}">${avatar(game, name)}<b>${esc(name)}</b><small>${esc(member.人設 || (member.定位 || []).join('・'))}</small></button>`).join('')}
+          ${(others => others.length ? `<h3>好友 ${others.length}</h3>${others.map(c => `<button type="button" class="phone-friend" data-phone-chat="${esc(P.direct(c.name))}">${avatar(game, c.name)}<b>${esc(c.name)}</b>${c.身分 || c.note || c.nickName ? `<small>${esc(c.身分 || c.note || `暱稱：${c.nickName}`)}</small>` : ''}</button>`).join('')}` : '')(P.contacts(game).filter(c => !c.member))}
+          <details class="phone-add-friend"${addFriendOpen ? ' open' : ''}><summary>＋ 加好友</summary><form data-phone-add-friend>
+            <label>名字 <input name="name" maxlength="12" required autocomplete="off"></label>
+            <label>這個人是誰（可不填） <input name="note" maxlength="80" autocomplete="off" placeholder="例如：電視台製作人，在節目錄影時認識"></label>
+            <button class="mbtn" type="submit">加為好友</button></form></details></div>${tabs}`;
         const rows = chats.map(([id, name]) => {
           const messages = phone.messages.filter(message => message.chat === id);
           const last = messages.at(-1), count = messages.filter(message => message.unread).length;
@@ -585,8 +593,12 @@
       if (!seek.matches(':active')) seek.value = audio.duration ? Math.round(audio.currentTime / audio.duration * 1000) : 0;
     }
     function renderWallet(game, phone) {
+      const income = (game.world.月報 || []).filter(r => Number.isSafeInteger(r.personalPay?.amount) && r.personalPay.amount > 0).reverse();
       return `<section class="phone-wallet-card"><small>私人帳戶餘額</small><strong>${P.walletBalance(game.world).toLocaleString('zh-TW')} 元</strong><span>${esc(game.state.經紀人?.姓名 || '經紀人')}</span></section>
-        <h3>交易明細</h3>
+        ${income.length ? `<h3>入帳明細</h3><ul class="phone-transfers">${income.map(r =>
+          `<li><span>${esc(SM.World.ymText(r.y, r.m))} · ${r.personalPay.kind === 'dividend' ? '老闆分紅' : '經紀人薪資'}<br><strong>＋${r.personalPay.amount.toLocaleString('zh-TW')} 元</strong><br><small>${esc(SM.World.payDetail(r.personalPay))}</small></span></li>`
+        ).join('')}</ul>` : ''}
+        <h3>轉帳明細</h3>
         ${phone.transfers?.length ? `<ul class="phone-transfers">${phone.transfers.slice().reverse().map(entry =>
           `<li>${avatar(game, entry.member)}<span>轉給 ${esc(entry.member)} · ${entry.amount.toLocaleString('zh-TW')} 元<br><small>${esc(shortDate(entry.date))} · 已轉出</small></span></li>`).join('')}</ul>` : empty('還沒有轉帳紀錄。')}`;
     }
@@ -1638,8 +1650,18 @@
     document.addEventListener('sm-music-time', () => {
       if (dialog.open && view === 'player') playerTime();
     });
+    dialog.addEventListener('toggle', e => { if (e.target.matches?.('.phone-add-friend')) addFriendOpen = e.target.open; }, true);
     dialog.addEventListener('submit', e => {
       const form = e.target;
+      if (form.matches('[data-phone-add-friend]')) {
+        e.preventDefault();
+        const fields = new FormData(form), name = String(fields.get('name') || '').trim();
+        const result = P.addFriend(name, fields.get('note'));
+        if (result === 'exists') { say(`${name} 已經在聯絡人裡了。`); return; }
+        if (!result) { say('請填一個名字（職稱或「路人」這類稱呼不算）。'); return; }
+        addFriendOpen = false; render(); say(`已添加 ${name} 為好友。`);
+        return;
+      }
       if (form.matches('[data-phone-voice]')) {
         e.preventDefault();
         sendToChat(new FormData(form).get('text'), { type: 'voice' });

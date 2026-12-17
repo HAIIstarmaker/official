@@ -254,7 +254,7 @@
   const folded = new Set();
   const norm = value => String(value || '').normalize('NFKC').replace(/[\s\u200B-\u200D\uFEFF]/g, '').toLowerCase();
   const rivals = SM.World.RIVAL_MEMBERS;
-  const reserved = new Set([...Object.values(rivals).flat(), ...D.npcs.map(n => n.name), '經紀人'].map(norm));
+  const reserved = new Set([...Object.values(rivals).flat(), ...D.npcs.map(n => n.name), '主管', '經紀人'].map(norm));
   const groupKeys = [...Object.keys(rivals), 'Prism-Pulse', '光稜節拍', 'Lumière', 'Lumiere', '微光'].map(norm);
   const takenGroup = name => groupKeys.includes(norm(name));
   const randomGroup = () => U.pick(D.names.group.filter(n => !takenGroup(n)));
@@ -697,7 +697,8 @@
 
   // ---------- 故事怎麼寫（直接連到設定） ----------
   const STORY_FIELDS = [
-    { key: 'emotion', name: '情感濃度', hint: '越高，越容易發生意料之外的戀愛關係', required: true, noCustom: true, opts: ['低', '中', '高'], labels: { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' } },
+    { key: 'emotion', name: '情感濃度', hint: '沙盒模擬用，越高越容易發生意料之外的戀愛關係', required: true, noCustom: true, opts: ['低', '中', '高'], labels: { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' } },
+    { key: 'affinityPace', name: '攻略難度', hint: '好感累積的快慢，團員和其他角色都適用', required: true, noCustom: true, opts: ['細水長流', '自然升溫', '甜寵模式'] },
     { key: 'romance', name: '旗下藝人攻略開關', hint: '開：藝人可以發展感情線；關：只維持工作關係', required: true, noCustom: true, opts: [true, false], labels: { true: '開', false: '關' } },
     { key: 'speed', name: '推進速度', hint: '單選', required: true, noCustom: true, opts: ['細膩', '標準', '快速'] },
     { key: 'mode', name: '敘事模式', hint: '單選', required: true, noCustom: true, opts: ['RP', '小說'] }

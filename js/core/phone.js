@@ -113,11 +113,36 @@
     });
   }
   // 相機拍的是文字照片：玩家寫下拍到什麼，之後在相簿、聊天和貼文裡都顯示成照片卡。
+  // 聯絡人：團員（自訂團員也算）、開局就有的人（盛景線的周以安）、劇情裡交換聯絡方式的人、玩家手動加的人。
+  // 其他角色不會因為出現在劇情裡就自動變成好友，社群上看得到不代表能私訊。
+  const startContacts = game => game?.state?.公司?.路線 === 'agency' ? ['周以安'] : [];
+  function contacts(game) {
+    const st = game?.state || {}, out = new Map(), manager = st.經紀人?.姓名;
+    const add = (name, info) => { if (name && name !== manager && !out.has(name)) out.set(name, { name, member: false, ...info }); };
+    for (const name of Object.keys(st.成員 || {})) out.set(name, { name, member: true });
+    for (const name of startContacts(game)) add(name, { from: 'start' });
+    for (const t of game?.turns || []) if (t.status === 'done') for (const f of t.addFriend || []) add(f.name, { from: 'story', nickName: f.nickName || '', onlineStyle: f.onlineStyle || '', turnId: t.id });
+    for (const f of read(game?.world || {}).friends || []) add(f.name, { from: 'manual', note: f.note || '' });
+    return [...out.values()].map(c => c.member ? c : { ...c, 身分: st.角色?.[c.name]?.身分 || (game.memory?.people || []).filter(x => x.who === c.name && x.kind === '身分').at(-1)?.text || '', 好感度: Number.isFinite(st.角色?.[c.name]?.好感度) ? st.角色[c.name].好感度 : 0 });
+  }
+  const contactOf = (game, name) => typeof name === 'string' ? contacts(game).find(c => c.name === name) || null : null;
+  const isContact = (game, name) => !!contactOf(game, name);
+  // 玩家手動加好友：只要名字，「這個人是誰」可以不填。存法跟相簿一樣，撤回回合不會被拿掉。
+  function addFriend(name, note = '') {
+    const game = G.view(), n = clean(name, 12);
+    if (!game || !SM.State.validName(n) || n === game.state.經紀人?.姓名) return '';
+    if (isContact(game, n)) return 'exists';
+    return update(game.id, null, phone => {
+      if ((phone.friends ||= []).some(f => f.name === n)) return false;
+      phone.friends.push({ name: n, note: clean(note, 80), date: date(game) });
+      return true;
+    }) ? 'added' : '';
+  }
   const cardText = value => typeof value === 'string' && value.startsWith('card:') ? clean(value.slice(5), 240) : '';
   function addPhoto(text, people = []) {
     const game = G.view(), body = clean(text, 200);
     if (!game || !body) return '';
-    const names = people.filter(name => name === '我' || Object.hasOwn(game.state.成員, name));
+    const names = people.filter(name => name === '我' || isContact(game, name));
     const entry = { id: U.uid('photo'), text: clean(`${names.length ? `${names.join('、')}：` : ''}${body}`, 240), date: date(game) };
     return update(game.id, null, phone => {
       phone.photos = [entry, ...(phone.photos || [])].slice(0, 60);
@@ -136,7 +161,7 @@
   const callOf = (phone, chat) => chat?.startsWith('call:') ? (phone.calls || []).find(call => `call:${call.id}` === chat) : null;
   function startCall(member) {
     const game = G.view();
-    if (!game || game.state.世界.已結束 || firstAct(game) || !Object.hasOwn(game.state.成員, member)) return null;
+    if (!game || game.state.世界.已結束 || firstAct(game) || !isContact(game, member)) return null;
     const id = U.uid('call'), jobId = U.uid('phone');
     const job = makeJob(jobId, 'reply', latest(game), game, { chat: `call:${id}`, candidates: [member], text: '（電話響了，玩家打來）' });
     return update(game.id, job.turnId, phone => {
@@ -238,13 +263,19 @@
     Object.freeze({ id: 'headphones', name: '監聽耳機', price: 2800 })
   ]);
   const startingBalance = 10000; // 開局沒填存款時
-  const walletBalance = world => (Number.isSafeInteger(world?.初始存款) ? world.初始存款 : startingBalance) - (read(world).transfers || [])
-    .reduce((spent, entry) => spent + entry.amount, 0);
+  function walletBalance(world) {
+    const initial = Number.isSafeInteger(world.初始存款) ? world.初始存款 : startingBalance;
+    const paid = (world.月報 || []).reduce((total, r) => {
+      const amount = r.personalPay?.amount;
+      return Number.isSafeInteger(amount) && amount > 0 ? total + amount : total;
+    }, 0);
+    return initial + paid - (read(world).transfers || []).reduce((spent, entry) => spent + entry.amount, 0);
+  }
 
   function transfer(member, amount) {
     const game = G.view();
     if (!game || game.state.世界.已結束 || game.turns.at(-1)?.status === 'pending') return false;
-    if (!Object.hasOwn(game.state.成員, member) || !Number.isSafeInteger(amount) || amount < 1 || amount > walletBalance(game.world)) return false;
+    if (!isContact(game, member) || !Number.isSafeInteger(amount) || amount < 1 || amount > walletBalance(game.world)) return false;
     const entry = { id: U.uid('transfer'), member, amount, date: date(game) };
     G.mutate((state, world, current) => track(world, current, lastFloor(current), phone => {
       (phone.transfers ||= []).push(entry);
@@ -269,7 +300,7 @@
   function sendGift(id, member) {
     const game = G.view();
     if (!game || game.state.世界.已結束 || game.turns.at(-1)?.status === 'pending'
-      || !Object.hasOwn(game.state.成員, member)) return false;
+      || !isContact(game, member)) return false;
     const purchase = read(game.world).purchases?.find(item => item.id === id && !item.delivery);
     if (!purchase) return false;
     const gift = gifts.find(item => item.id === purchase.gift);
@@ -501,7 +532,7 @@
     if (!game?.state) return { now: posts.slice(-6), rest: posts.slice(0, -6) };
     const short = name => String(name || '').split('（')[0], text = post => `${post.title} ${post.body || ''} ${(post.keys || []).join(' ')}`.toLowerCase();
     const has = (value, names) => names.some(name => name && value.includes(String(name).toLowerCase()));
-    const mine = [short(game.state.團體?.團名), ...Object.keys(game.state.成員 || {}), game.state.經紀人?.姓名];
+    const mine = [short(game.state.團體?.團名), ...contacts(game).map(c => c.name), game.state.經紀人?.姓名];
     const done = (game.turns || []).filter(turn => turn.status === 'done'), floors = new Map(done.map((turn, i) => [turn.id, i + 1]));
     const jobOf = id => phone.jobs.find(job => id === job.id || String(id).startsWith(job.id + ':'));
     const talk = `${query}\n${done.at(-1)?.narrative || ''}`.toLowerCase();
@@ -565,7 +596,7 @@
   }
   // 給小手機 AI 的世界設定和劇情近況（試做預覽不送）
   // 放在 system 訊息裡當參考資料。公開的 App 不給劇情近況（只寫已公開的事件），成員聊天才給
-  const worldRule = '世界設定是這個世界的固定資料。劇情近況是到目前為止發生的事；成員只知道自己在場、自己經歷或聽說的事。';
+  const worldRule = '世界設定與劇情近況供背景參考。每個人物依自身經歷、收到的消息與公開資訊行動，不共享彼此的私事或認知。';
   const KEY_RULE = '每個內容物件（每則貼文、每則訊息、每間直播間；只有單一物件時就加在最外層）都另外加上 "keys":[""]：2～5 個後台關鍵詞，寫人名、團名、公司、職稱、事件（例如「盛景總裁」「戀愛傳聞」）。玩家看不到，只用來日後找回這則內容。';
   const RIVAL_RULE = '\n【對手團消息怎麼寫】【娛樂圈近況】照日期排。同一團有好有壞時，以最近、最嚴重的為主，不要寫得像沒事一樣。還沒發生的事不要寫。炎上之後要不要有後續（公司回應、繼續延燒或退燒），由你看炎上程度和過了幾天決定；已經有後續的接著寫，同一件事不要重複回應。大炎上後那一團再發日常內容，網友的反應由你看炎上程度和過了幾天決定，通常還是有不少人在罵，不要寫成一片好評。'
     + '這次內容如果出現榜上其他團的新消息或後續，在 JSON 最外層加 "rivalNews":[{"group":"團名","text":"一句話說發生什麼","level":"好、普通、小炎上、中炎上、大炎上 其中一個","about":"是後續就填那件事方括號裡的編號，新事件留空"}]，最多兩筆。只是討論已知的事就省略。新事件多數是好消息或普通消息，最多到中炎上；大炎上只用在已經是大炎上那件事的後續。不要寫退團、解散、犯罪或重病，也不要自己宣布回歸延期。';
@@ -573,11 +604,13 @@
     if (!messages?.[0]) return messages;
     messages = [{ ...messages[0], content: messages[0].content + KEY_RULE }, ...messages.slice(1)];
     if (job.sandbox || !SM.Worldbook?.worldSetting) return messages;
-    const story = publicOnly ? '' : SM.Worldbook.storyRecent(game);
     // 電話、私訊、群聊的世界書照藍綠燈送。找綠燈關鍵字時只看這段對話最近說過的話和對話裡的成員名字；
     // 劇情近況、月報、新聞、通話重點照樣送給 AI，只是不拿來找關鍵字。熱搜、直播、社群的世界書照舊整本送。
     const chatId = String(job.chat || ''), talk = !job.kind?.startsWith?.('public') && job.kind !== 'live' && (chatId.startsWith('call:') || chatId.startsWith('member:') || chatId === group);
     const people = chatId.startsWith('call:') ? [callOf(read(game.world), chatId)?.member] : (job.candidates || []);
+    // 只有新訊息和參與者能喚回人物記憶，不讓聊天歷史重複喚回久未登場的人。
+    const mentions = talk ? [...people, job.kind === 'reply' ? job.text : ''].filter(Boolean).join('\n') : '';
+    const story = publicOnly ? '' : SM.Worldbook.storyRecent(game, false, mentions);
     const said = talk ? [...people, job.kind === 'reply' ? job.text : '', ...list(read(game.world), chatId).slice(-12).map(message => message.text)].filter(Boolean).join('\n') : '';
     const world = talk ? SM.Worldbook.worldSetting(game, { publicOnly, lights: true, relevantText: said }) : SM.Worldbook.worldSetting(game, { publicOnly });
     const extra = `\n【世界設定】\n${world}` + (story ? `\n【劇情近況】\n${story}` : '');
@@ -784,7 +817,7 @@
     const member = chat.startsWith('member:') ? chat.slice(7) : '';
     const call = callOf(read(game.world), chat);
     const candidates = call ? (call.ended ? [] : [call.member]) : chat === group ? Object.keys(game.state.成員 || {})
-      : Object.hasOwn(game.state.成員 || {}, member) ? [member] : [];
+      : isContact(game, member) ? [member] : [];
     if (!candidates.length) return false;
     const id = U.uid('phone');
     const job = makeJob(id, 'reply', latest(game), game, { chat, candidates, text: spoken({ type, text }) });
@@ -860,21 +893,26 @@
       const past = (phone.calls || []).filter(item => item.member === name && item.id !== call?.id && (missed(item) || lines(item.id).some(line => line.誰 !== '玩家')) && index.note(item)).slice(-2);
       return past.length ? past.map(item => `${index.prefix(item)}${item.date}：${index.note(item)}`) : null;
     };
-    const candidates = job.candidates.filter(name => Object.hasOwn(state.成員, name)).map(name => {
-      const member = state.成員[name];
+    const candidates = job.candidates.map(name => Object.hasOwn(state.成員, name) ? { name, member: state.成員[name] } : { name, contact: contactOf(game, name) })
+      .filter(x => x.member || x.contact).map(({ name, member, contact }) => {
       if (job.chat === group) return { name, 個性: member.個性 };
       const recentCalls = lastCall(name);
+      // 團員以外的聯絡人：給身分、玩家寫的備註、網路上的說話習慣和好感
+      if (!member) return { name, 身分: contact.身分 || contact.note || '', ...(contact.note && contact.note !== contact.身分 ? { 玩家的備註: contact.note } : {}),
+        ...(contact.nickName ? { 暱稱: contact.nickName } : {}), ...(contact.onlineStyle ? { 線上說話習慣: contact.onlineStyle } : {}), 好感: contact.好感度,
+        與玩家的私聊: history(direct(name), 6).map(message => ({ 誰: message.sender || '玩家', 內容: spoken(message) })),
+        ...(recentCalls ? { 最近通話重點: recentCalls } : {}) };
       return { name, 個性: member.個性, 好感: member.好感度, 壓力: member.壓力, 關係: member.關係,
         與玩家的私聊: history(direct(name), 6).map(message => ({ 誰: message.sender || '玩家', 內容: spoken(message) })),
         ...(recentCalls ? { 最近通話重點: recentCalls } : {}) };
     });
-    const context = { ...base, 可發訊息的成員: candidates, 對話類型: job.chat === group ? '群聊' : '私聊' };
+    const context = { ...base, [job.chat === group || job.kind !== 'reply' ? '可發訊息的成員' : '可發訊息的角色']: candidates, 對話類型: job.chat === group ? '群聊' : '私聊' };
     if (job.chat === group) context.群聊原文 = history(group, 8).map(message => ({ 誰: message.sender || '玩家', 內容: spoken(message) }));
     if (call) {
       context.對話類型 = '電話';
       context.這通電話說過的話 = history(job.chat, 12).map(m => ({ 誰: m.sender || '玩家', 內容: m.text }));
       return [
-        { role: 'system', content: instruction + '玩家正在和這位成員講電話。寫成員在電話裡說出口的話，一到三句，口語、簡短，不寫動作和旁白。剛接通時先應聲。若角色此刻不會接，messages 返回空陣列。格式 {"messages":[{"member":"","text":""}]}。' + callStyleRule + styleNote(job.market, 'phone', '電話') },
+        { role: 'system', content: instruction + '玩家正在和這位角色講電話。寫對方在電話裡說出口的話，一到三句，口語、簡短，不寫動作和旁白。剛接通時先應聲。若角色此刻不會接，messages 返回空陣列。格式 {"messages":[{"member":"","text":""}]}。' + callStyleRule + styleNote(job.market, 'phone', '電話') },
         { role: 'user', content: JSON.stringify(context) }
       ];
     }
@@ -882,7 +920,7 @@
       { role: 'system', content: instruction + (job.kind === 'proactive'
         ? '先判斷這位成員是否會主動聯絡玩家、為什麼是現在、要聊什麼。只依角色自己知道的事。不適合時返回空陣列。'
         : job.kind === 'group-event' ? '先判斷這件事會不會讓團員在群聊開話題。群組可有多位發言，無人適合時返回空陣列。'
-          : '讓正確的成員回應玩家，群聊可有多位發言，私聊只允許指定對象。') + (job.kind === 'proactive' && !job.noCall ? ' 多數時候傳訊息就好；只有很急，或情緒重到想聽見玩家的聲音時才打電話：type 填 call，只回這一則，text 寫接通後說出口的第一句話，不寫動作和旁白。' : '') + ' 像真的傳訊息那樣說話，可以分成一到三則短訊息。type 可填 text、voice（text 寫說的話）、photo（text 描述照片拍到什麼）、selfie（自拍，text 寫附言）、sticker（text 只放一個表情符號），多數時候用 text。格式 {"messages":[{"member":"","reason":"簡短觸發原因","type":"text","text":""}]}。' + styleRule + styleNote(job.market, 'chat', '聊天') },
+          : '讓正確的角色回應玩家，群聊可有多位發言，私聊只允許指定對象。好感是 -100 到 100，負的代表反感。') + (job.kind === 'proactive' && !job.noCall ? ' 多數時候傳訊息就好；只有很急，或情緒重到想聽見玩家的聲音時才打電話：type 填 call，只回這一則，text 寫接通後說出口的第一句話，不寫動作和旁白。' : '') + ' 像真的傳訊息那樣說話，可以分成一到三則短訊息。type 可填 text、voice（text 寫說的話）、photo（text 描述照片拍到什麼）、selfie（自拍，text 寫附言）、sticker（text 只放一個表情符號），多數時候用 text。格式 {"messages":[{"member":"","reason":"簡短觸發原因","type":"text","text":""}]}。' + styleRule + styleNote(job.market, 'chat', '聊天') },
       { role: 'user', content: JSON.stringify(context) }
     ];
   }
@@ -1089,8 +1127,9 @@
             if (call?.ended) return;
             for (const [i, row] of (Array.isArray(rows) ? rows : []).slice(0, job.kind === 'reply' && job.chat !== group ? 3 : 6).entries()) {
               const text = clean(row?.text);
-              if (!text || !job.candidates.includes(row.member) || !Object.hasOwn(activeGame.state.成員, row.member)) continue;
-              const selfie = row.type === 'selfie' && localPhoto(activeGame.state.成員[row.member].頭像);
+              if (!text || !job.candidates.includes(row.member) || !isContact(activeGame, row.member)) continue;
+              // 團員自拍用頭像；其他角色沒有照片可用，自拍就顯示成照片卡
+              const selfie = row.type === 'selfie' && Object.hasOwn(activeGame.state.成員, row.member) && localPhoto(activeGame.state.成員[row.member].頭像);
               const type = call ? '' : ['photo', 'selfie'].includes(row.type) ? 'photo' : ['voice', 'sticker'].includes(row.type) ? row.type : '';
               phone.messages.push({ id: `${id}:${isGroup ? 'group' : 'reply'}:${i}`, chat: call ? job.chat : isGroup ? group : direct(row.member), sender: row.member, text, date: job.date, unread: !call,
                 ...(type ? { type } : {}), ...(selfie && !call ? { image: selfie } : {}), ...keysOf(row) });
@@ -1098,7 +1137,7 @@
           };
           // 主動聯絡時選擇打電話：先響鈴，玩家接了才把第一句話放進通話。已經有電話在響時，改成一般訊息。
           const ring = job.kind === 'proactive' && !job.noCall && !(phone.calls || []).some(item => item.ringing)
-            && data.messages.find(row => row?.type === 'call' && clean(row.text) && job.candidates.includes(row.member) && Object.hasOwn(activeGame.state.成員, row.member));
+            && data.messages.find(row => row?.type === 'call' && clean(row.text) && job.candidates.includes(row.member) && isContact(activeGame, row.member));
           if (ring) (phone.calls ||= []).push({ id: U.uid('call'), member: ring.member, date: job.date, turnId: job.turnId,
             floor: activeGame.turns.filter(turn => turn.status === 'done').length, ended: false, incoming: true, ringing: true, opening: clean(ring.text) });
           else append(data.messages, job.chat === group);
@@ -1187,5 +1226,5 @@
     })();
   }
 
-  SM.Phone = { hideComment, comment, queueThread, threadApps, publicReaction, rollbackFloor, addAlt, useAccount, removeAlt, altsOf, altNotes, ALT_APPS, digest, removePost, commentKey, commentKeys, rivalMentions, styleOf, saveStyle, photoUrl, addUpload, saveNote, account, saveAccount, addPhoto, removePhoto, cardText, startCall, endCall, ringingCall, answerCall, refuseCall, space, spaceKey, queueSpace, writeSpace, toggleSocial, markSocialRead, sendProactive, read, market, direct, group, recordTurn, recordMonth, request, send, process, markRead, checkIn, chooseMarket, forumTopics, postForum, followTopic, gifts, buyGift, sendGift, walletBalance, transfer, isExample, queueRoom, queuePublic, localPhoto, inFlight: id => inFlight.has(id) };
+  SM.Phone = { contacts, contactOf, isContact, addFriend, hideComment, comment, queueThread, threadApps, publicReaction, rollbackFloor, addAlt, useAccount, removeAlt, altsOf, altNotes, ALT_APPS, digest, removePost, commentKey, commentKeys, rivalMentions, styleOf, saveStyle, photoUrl, addUpload, saveNote, account, saveAccount, addPhoto, removePhoto, cardText, startCall, endCall, ringingCall, answerCall, refuseCall, space, spaceKey, queueSpace, writeSpace, toggleSocial, markSocialRead, sendProactive, read, market, direct, group, recordTurn, recordMonth, request, send, process, markRead, checkIn, chooseMarket, forumTopics, postForum, followTopic, gifts, buyGift, sendGift, walletBalance, transfer, isExample, queueRoom, queuePublic, localPhoto, inFlight: id => inFlight.has(id) };
 })();

@@ -270,8 +270,9 @@
       <div class="row"><div class="lab">藝人互動文風</div>${chipGroup('story.interactionStyle', ['沙雕輕鬆風', '溫馨治癒風'])}</div>
       <div class="row"><div class="lab">敘事模式</div>${chipGroup('story.mode', ['RP', '小說'])}</div>
       <div class="row"><div class="lab">推進速度</div>${chipGroup('story.speed', ['細膩', '標準', '快速'])}</div>
-      <div class="row"><div class="lab">情感濃度 <span class="note">越高，越容易發生意料之外的戀愛關係</span></div>${chipGroup('story.emotion', ['低', '中', '高'], { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' })}</div>
-      ${switchRow('story.romance', '旗下藝人攻略開關（情感濃度優先；關閉只禁止玩家攻略旗下藝人）')}
+      <div class="row"><div class="lab">情感濃度 <span class="note">沙盒模擬用，越高越容易發生意料之外的戀愛關係</span></div>${chipGroup('story.emotion', ['低', '中', '高'], { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' })}</div>
+      <div class="row"><div class="lab">攻略難度 <span class="note">好感累積的快慢，團員和其他角色都適用</span></div>${chipGroup('story.affinityPace', ['細水長流', '自然升溫', '甜寵模式'])}</div>
+      ${switchRow('story.romance', '旗下藝人攻略開關（情感濃度優先；關閉時旗下藝人不會對玩家產生戀愛感情）')}
       ${switchRow('story.typing', '打字效果')}
       <div class="row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
         <div class="row-inline" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
@@ -488,7 +489,7 @@
         <div class="note">由最早的紀錄依序合併，跨月繼續累計。調整筆數後，已合併的摘要會保留。</div>
         ${[2,3,4].map(n => rangeRow('memory.mergeL' + n, `L${n-1} 合併為一筆 L${n}`, 2, 24, 1, v => v + ' 筆')).join('')}
       </div></details>
-      ${switchRow('memory.knows', '成員只知道記下來的事（防止成員什麼都知道）')}
+      ${switchRow('memory.knows', '人物認知（分別記錄每個人知道的事）')}
       ${g ? `<div class="row-inline" style="margin:8px 0"><button class="btn btn-sm" type="button" id="sm-mem-run" ${memBusy ? 'disabled' : ''}>${memBusy ? '整理中…' : '現在整理一次'}</button><span class="note">還沒記的回合：${pendingN} 個</span></div>
         ${['leaves', 'l2', 'l3', 'l4', 'people', 'plans', 'knows', 'calls'].map(box).join('')}
         ${g.summary ? `<div class="row"><label>舊版前情摘要 <span class="note">之前的版本留下的，還是會送給 AI；清空就不送</span></label><textarea class="text-in" id="sm-summary" rows="4">${esc(g.summary)}</textarea><button class="btn btn-sm" type="button" id="sm-summary-save" style="margin-top:6px">儲存</button></div>` : ''}

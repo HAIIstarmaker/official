@@ -155,7 +155,7 @@
     if (!t || !t.judge) { $('#judge').innerHTML = '<b>上一次判定</b><div class="legend">做出選擇後，判定 AI 會在這裡列出心聲與數值變化。</div>'; return; }
     const j = t.judge, items = [];
     (j.applied || []).forEach(a => {
-      const name = a.path.replace(/^成員\./, '').replace(/\.好感度$/, ' 好感').replace(/\./g, ' ');
+      const name = a.path.replace(/^(?:成員|角色)\./, '').replace(/\.好感度$/, ' 好感').replace(/\./g, ' ');
       if (a.path.endsWith('.心聲')) { items.push(`<li>${esc(a.path.split('.')[1])} 心聲更新：「${esc(a.after)}」</li>`); return; }
       const d = a.delta;
       items.push(`<li>${esc(name)} <b class="${d >= 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${fmt(d)}</b>${a.reason ? `<div class="why">${esc(a.reason)}</div>` : ''}${a.note ? `<div class="why">（${esc(a.note)}）</div>` : ''}</li>`);
@@ -171,20 +171,44 @@
   }
 
   // ---------- 目前角色、地圖 ----------
+  // 團員和其他角色用同一份在場名單。你手動點的人留到下一回合寫完；之後照判定回報的互動對象。
+  const doneCount = g => g.turns.filter(t => t.status === 'done').length;
+  const roleOf = (s, n) => typeof n !== 'string' || !n ? null : Object.hasOwn(s.成員 || {}, n) ? { member: true, data: s.成員[n] } : Object.hasOwn(s.角色 || {}, n) ? { member: false, data: s.角色[n] } : null;
+  // NPC 名單裡的角色用專屬圖，其他角色用備用圖
+  const roleImage = n => { const img = window.SM_IMAGES; return img?.url ? img.url(SM.State.npcOf?.(n)?.avatar || 'NPC/NPC-備用-1.png') : ''; };
+  // 身分：角色檔 → 記憶的人物小檔案（身分）
+  const roleLabel = (g, n, r) => r.身分 || (g.memory?.people || []).filter(x => x.who === n && x.kind === '身分').at(-1)?.text || '';
+  function setAffinity(el, v) { const n = num(v); el.style.width = Math.min(100, Math.abs(n)) + '%'; el.classList.toggle('neg', n < 0); }
   function focusName() {
-    const g = game(), s = g.state, here = W.membersAt(s, s.世界.目前地點);
-    return here.includes(g.world.焦點) ? g.world.焦點 : here[0] || null;
+    const g = game(), s = g.state, w = g.world;
+    if (w.焦點 && w.焦點回合 === doneCount(g) && roleOf(s, w.焦點)) return w.焦點;
+    return W.presentNow(g).focus || null;
+  }
+  function pickFocus(name) {
+    G.mutate((s, w, g) => { w.焦點 = name; w.焦點回合 = g.turns.filter(t => t.status === 'done').length; });
+    renderWho();
+    const g = game();
+    if (!W.presentNow(g).who.includes(name)) toast(Object.hasOwn(g.state.成員, name) ? `${name} 目前不在這裡（在${W.locOf(g.state, name)}）` : `${name} 目前不在這裡`);
   }
   function renderWho() {
-    const g=game(),s=g.state,here=W.membersAt(s,s.世界.目前地點),n=focusName()||(Object.hasOwn(s.成員,g.world.焦點)?g.world.焦點:Object.keys(s.成員)[0]),p=$('#portrait');
-    if (!n) { { const old = p.querySelector('img'); if (old) old.remove(); p.classList.remove('has-img'); } p.style.background = 'var(--surface-2)'; $('#pname').textContent = '—'; $('#paff').textContent = '—'; $('#paffbar').style.width = '0'; $('#pthought').textContent = '這裡沒有成員。'; $('#alsohere').textContent = ''; return; }
-    const m = s.成員[n];
-    p.style.background = `linear-gradient(160deg,${col(m.顏色)},#1b1838)`; $('#pname').textContent = n;
-    { const old = p.querySelector('img'); if (old) old.remove(); p.classList.toggle('has-img', !!m.頭像); if (m.頭像) { const im = document.createElement('img'); im.referrerPolicy = 'no-referrer'; im.src = G.memberPhoto(m.頭像); im.alt = ''; im.onload = () => { p.style.aspectRatio = String(Math.min(1, im.naturalWidth / im.naturalHeight)); }; p.prepend(im); } }
-    $('#paff').textContent = m.好感度; $('#paffbar').style.width = m.好感度 + '%';
+    const g = game(), s = g.state, w = g.world, here = W.presentNow(g).who, p = $('#portrait');
+    const n = focusName() || (roleOf(s, w.焦點) ? w.焦點 : Object.keys(s.成員)[0]);
+    const info = roleOf(s, n);
+    { const old = p.querySelector('img'); if (old) old.remove(); }
+    if (!info) { p.classList.remove('has-img'); p.style.background = 'var(--surface-2)'; $('#pname').textContent = '—'; $('#prole').textContent = ''; $('#paff').textContent = '—'; $('#paff').classList.remove('neg'); setAffinity($('#paffbar'), 0); $('#pthought').hidden = false; $('#pthought').textContent = '這裡沒有其他角色。'; $('#alsohere').textContent = ''; return; }
+    const m = info.data, photo = info.member ? (m.頭像 ? G.memberPhoto(m.頭像) : '') : roleImage(n);
+    p.style.background = `linear-gradient(160deg,${info.member ? col(m.顏色) : '#6b6f8a'},#1b1838)`; $('#pname').textContent = n;
+    p.classList.toggle('has-img', !!photo);
+    if (photo) { const im = document.createElement('img'); im.referrerPolicy = 'no-referrer'; im.src = photo; im.alt = ''; im.onload = () => { p.style.aspectRatio = String(Math.min(1, im.naturalWidth / im.naturalHeight)); }; p.prepend(im); }
+    // 團員以外的角色：名字下面是身分；每個角色都顯示心聲
+    $('#prole').textContent = info.member ? '' : roleLabel(g, n, m);
+    $('#paff').textContent = Math.round(num(m.好感度)); $('#paff').classList.toggle('neg', num(m.好感度) < 0); setAffinity($('#paffbar'), m.好感度);
+    $('#pthought').hidden = false;
     $('#pthought').textContent = m.心聲 || '（還沒有心聲）';
-    const o = W.membersAt(s, s.世界.目前地點).filter(x => x !== n);
-    $('#alsohere').textContent = !here.includes(n)?'目前地點沒有團員；查看 '+n+' 的資料（'+W.locOf(s,n)+'）':o.length?'同在場：'+o.join('、'):'';
+    const others = here.filter(x => x !== n);
+    const away = here.includes(n) ? '' : `${here.length ? '' : '目前這裡沒有其他角色；'}${esc(n)} 目前不在這裡${info.member ? `（在${esc(W.locOf(s, n))}）` : ''}`;
+    const chips = others.length ? '同在場：' + others.map(x => `<button type="button" class="who-pick" data-focus="${esc(x)}">${esc(x)}</button>`).join('、') : '';
+    $('#alsohere').innerHTML = [away, chips].filter(Boolean).join('<br>');
   }
   function renderMap() {
     const s = st(), box = $('#map');
@@ -548,8 +572,9 @@
       toast('已停止生成'); return;
     }
     if (strict && (judgeErr || ctrl.signal.aborted)) { rollbackActivity(errorText(judgeErr),ctrl.signal.aborted); return; }
-    let judgment;
+    let judgment, friendsBefore = null;
     try {
+      friendsBefore = new Set(SM.Phone.contacts(game()).map(c => c.name));
       judgment = G.completeTurn(id, { narrative, options, judgeText: judgeText == null ? '' : judgeText, ...(activityId ? {activityId} : {}), ...(events.length ? {events} : {}),advanceHint:{speed:S.get('story.speed'),noAdvance:!!opts.noAdvance} });
       if (eventReq) {
         const ev = (game().world.事件紀錄 || {})[events[0].id];
@@ -581,7 +606,7 @@
       t.timeLabel = adv.label;
       // 本月大事（照 demo：「成員：正文第一句」），重複的不記
       const first = (narrative.split(/[。！？\n]/)[0] || '').trim();
-      const who = (W.membersAt(s, s.世界.目前地點).includes(w.焦點) ? w.焦點 : W.membersAt(s, s.世界.目前地點)[0]) || '';
+      const who = t.present?.focus || t.present?.who?.[0] || W.membersAt(s, s.世界.目前地點)[0] || '';
       const ev = first ? `${who ? who + '：' : ''}${first.slice(0, 60)}。` : '';
       if (ev && !opts.noEvent && !w.本月事件.includes(ev)) w.本月事件.push(ev);
     }, 'turn');
@@ -592,6 +617,9 @@
     try {
       renderAll();
       await finishBoundary(adv);
+      // 劇情裡交換了聯絡方式：直接加進手機好友，跟參考的小手機一樣提示一聲
+      const added = (game().turns.find(t => t.id === id)?.addFriend || []).map(f => f.name).filter(n => friendsBefore && !friendsBefore.has(n) && SM.Phone.isContact(game(), n));
+      if (added.length) toast(`已添加 ${added.join('、')} 為好友`);
       if (!endedGame()&&!opts.noEvent&&SM.Phone.recordTurn(id)&&!ctrl.signal.aborted&&!pendingMonth()) SM.Phone.sendProactive();
       if(!ctrl.signal.aborted&&!pendingMonth()&&!endedGame()) SM.Memory.afterTurn().catch(e => toast('記憶整理失敗（下回合會再試）：' + (e.title || e.message)));
     } catch(e) { toast('結算報告待處理：' + errorText(e)); }
@@ -654,7 +682,7 @@
     const g = game();
     const scene = SM.State.routeOf(g.setup) === 'bankrupt'
       ? `${g.state.經紀人?.姓名 || '經紀人'}接了一家快倒閉的公司，今天第一天當老闆，在公司見到團員。`
-      : '經紀人第一天上任，見到團員。';
+      : '偶像部主管簡短介紹並交代工作內容與薪資待遇，認識團員。';
     runTurn(`（開場：請寫出遊戲的第一幕。${scene}${context}）`, { hideInput: true, noAdvance: true, noEvent: true, opening: true });
   }
   // 點地圖：只把「前往某地」放進輸入框，等玩家按送出才移動、才生成（12/10）
@@ -1099,6 +1127,7 @@
       <div><span class="label">粉絲</span><b>${fmt(r.fans)}</b><span class="${r.fd >= 0 ? 'up' : 'down'}">${sign(r.fd)}</span></div>
       <div><span class="label">本月收入</span><b>$${Math.round(num(r.inc) / 1000)}K</b></div>
       <div><span class="label">口碑</span><b>${num(r.rep)}</b><span class="${r.repd >= 0 ? 'up' : 'down'}">${sign(r.repd)}</span></div></div>
+    ${r.personalPay ? `<p class="legend">${r.personalPay.kind === 'dividend' ? '老闆分紅' : '經紀人薪資'} · ${r.personalPay.amount ? '私人帳戶入帳 $' + fmt(r.personalPay.amount) : '本月未分紅'}<br>${esc(W.payDetail(r.personalPay))}</p>` : ''}
     ${Array.isArray(r.comeback) ? `<div><h3>下個月回歸</h3><p class="legend" style="margin:6px 0 0">${r.comeback.length ? esc(r.comeback.join('、')) : '下個月沒有團體回歸'}</p></div>` : ''}
     ${Array.isArray(r.rivals) ? `<div><h3>其他團這個月</h3><ul style="line-height:1.8;margin:6px 0 0;padding-left:18px">${r.rivals.map(x => `<li>${esc(x.團)}：粉絲 ${sign(x.粉絲)}、人氣 ${sign(x.人氣)}、口碑 ${sign(x.口碑)}${x.原因 ? `（${esc(x.原因)}）` : ''}</li>`).join('') || '<li>沒有變化</li>'}</ul></div>`
       : r.monthWork?.tasks?.rivals === 'pending' ? `<div><h3>其他團這個月</h3><p class="legend" style="margin:6px 0 0">${monthRunning ? 'AI 整理中，寫好會出現在這裡。' : '還沒整理完，重新生成後會出現在這裡。'}</p></div>`
@@ -1142,7 +1171,7 @@
       <div class="thought">${esc(m.心聲 || '（還沒有心聲）')}</div></div>
       <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
         <div><h3>能力</h3><div class="stats" style="margin-top:8px">${Object.entries(m.技能).map(([k, v]) => `<span>${esc(k)}</span><div class="bar"><i style="width:${num(v)}%"></i></div><b>${num(v)}</b>`).join('')}</div></div>
-        <div><h3>狀態</h3><div class="stats" style="margin-top:8px"><span>體力</span><div class="bar"><i style="width:${num(m.體力)}%"></i></div><b>${num(m.體力)}</b><span>壓力</span><div class="bar st"><i style="width:${Math.min(100, num(m.壓力))}%;background:var(--bad)"></i></div><b>${num(m.壓力)}</b><span>好感</span><div class="bar"><i style="width:${num(m.好感度)}%"></i></div><b>${num(m.好感度)}</b></div></div>
+        <div><h3>狀態</h3><div class="stats" style="margin-top:8px"><span>體力</span><div class="bar"><i style="width:${num(m.體力)}%"></i></div><b>${num(m.體力)}</b><span>壓力</span><div class="bar st"><i style="width:${Math.min(100, num(m.壓力))}%;background:var(--bad)"></i></div><b>${num(m.壓力)}</b><span>好感</span><div class="bar"><i class="${num(m.好感度) < 0 ? 'neg' : ''}" style="width:${Math.min(100, Math.abs(num(m.好感度)))}%"></i></div><b>${Math.round(num(m.好感度))}</b></div></div>
         ${m.人設 || m.關係 || (m.個性 || []).length ? `<div class="legend">${esc([m.人設, SM.State.relationLabel(m.關係), (m.個性 || []).join('、')].filter(Boolean).join('｜'))}</div>` : ''}
         <div><h3>已接取通告（日期及時段）</h3>${memberGigHTML(game(),n)}</div>
         <div><h3>個人行程（本週）</h3><div class="week" style="margin-top:8px">${W.DAYS.map((d, i) => `<label class="day ${i === di ? 'today' : ''}"><span class="dh">${d}${i === di ? '・今天' : ''}</span><select data-d="${i}">${W.ACTS.map(a => `<option ${a === m.行程[i] ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`).join('')}</div></div>
@@ -1574,7 +1603,8 @@
     if (hit('loc-act')) return goTo(hit('loc-act').dataset.locAct, hit('loc-act').dataset.actName);
     if (hit('loc')) goTo(hit('loc').dataset.loc);
   });
-  $('#memlist').addEventListener('click', e => { const m = e.target.closest('[data-focus]'); if (!m) return; G.mutate((s, w) => { w.焦點 = m.dataset.focus; }); renderWho(); if (focusName() !== m.dataset.focus) toast(`${m.dataset.focus} 今天不在這裡（在${W.locOf(st(), m.dataset.focus)}）`); });
+  $('#memlist').addEventListener('click', e => { const m = e.target.closest('[data-focus]'); if (m) pickFocus(m.dataset.focus); });
+  $('#alsohere').addEventListener('click', e => { const m = e.target.closest('[data-focus]'); if (m) pickFocus(m.dataset.focus); });
   $('#say').addEventListener('submit', e => { e.preventDefault(); if (busy) { stopRequest(); return; } if (rejectEnded()) return; const v = $('#sayinput').value.trim(); if (!v) return; $('#sayinput').value = ''; const moveTo = takePendingMove(v); runTurn(v, moveTo ? { moveTo, noAdvance: v === `前往${W.placeLabel(game().setup, moveTo)}` } : undefined); });
   $('#sheet-stop').onclick = stopRequest;
   for(const id of ['#month-resume','#sheet-month-resume'])$(id).onclick=resumeMonth;

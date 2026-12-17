@@ -184,9 +184,10 @@
       .map(e => `【${e.name}】${fill(e.content)}`).join('\n');
   }
   // 劇情近況：記憶模組的摘要，加上最近兩回合正文的開頭
-  function storyRecent(game, compact=false) {
+  function storyRecent(game, compact=false, text='') {
     if (!game) return '';
-    const memory = compact&&SM.Memory?SM.Memory.boundedLines(SM.Memory.contextText(game).split('\n'),3600):SM.Memory?.contextText ? SM.Memory.contextText(game) : '';
+    const context = SM.Memory?.contextText?.(game, { text }) || '';
+    const memory = compact && context ? SM.Memory.boundedLines(context.split('\n'),3600) : context;
     const recent = (game.turns || []).filter(t => t.status === 'done' && t.narrative).slice(-2)
       .map(t => `玩家：${String(t.input || '').slice(0, 120)}\n正文：${String(t.narrative).slice(0, 600)}`).join('\n');
     return [memory, recent && `【最近兩回合】\n${recent}`].filter(Boolean).join('\n');
@@ -231,7 +232,7 @@
       // 最近幾回合送原文（還沒記成小摘要的也送），更早的交給記憶
       const turns = g ? (SM.Memory ? SM.Memory.historyTurns(g) : g.turns.filter(t => t.status === 'done').slice(-SM.Settings.get('memory.recentTurns'))) : [];
       const st0 = g ? g.state : null;
-      const scene = st0 && st0.世界 && SM.World ? `目前地點：${st0.世界.目前地點}；在場：${SM.World.membersAt(st0, st0.世界.目前地點).join('、')}` : '';
+      const scene = st0 && st0.世界 && SM.World ? `目前地點：${st0.世界.目前地點}；在場：${(SM.World.presentForPrompt ? SM.World.presentForPrompt(g) : SM.World.membersAt(st0, st0.世界.目前地點)).join('、')}` : '';
       // 目前地點和在場成員也算進掃描，讓地點、人物的綠燈條目自動觸發
       const setup = g?.setup || window.STAR_MAKER_SETUP || {};
       const team = presetTeam(setup);

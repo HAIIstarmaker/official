@@ -39,6 +39,7 @@
       speed: '標準',           // 細膩／標準／快速
       emotion: '中',           // 低／中／高
       romance: true,           // 旗下藝人攻略開關（暫定預設：開）
+      affinityPace: '自然升溫', // 攻略難度：細水長流／自然升溫／甜寵模式
       typing: true             // 打字效果
     },
     memory: { recentTurns: 6, summaryEvery: 1, mergeL2: 12, mergeL3: 6, mergeL4: 3, knows: true },
@@ -78,6 +79,9 @@
       if (!Number.isInteger(n) || n < 2 || n > 24) s.memory[key] = DEFAULTS.memory[key];
     }
     delete s.memory.detail; // 舊版的摘要長度選項已停用
+    // 攻略難度：早期本機測試版的兩個選項換成新名稱，認不得的值回到預設
+    s.story.affinityPace = ({ 慢熱拉扯: '細水長流', 標準甜文: '自然升溫' })[s.story.affinityPace] || s.story.affinityPace;
+    if (!['細水長流', '自然升溫', '甜寵模式'].includes(s.story.affinityPace)) s.story.affinityPace = DEFAULTS.story.affinityPace;
     s.compare = { ...DEFAULTS.compare }; // 已選定的做法，舊設定存的選擇不再沿用
     migrateApi(s.api);
     const main = s.api.profiles.find(p => p.id === s.api.main);

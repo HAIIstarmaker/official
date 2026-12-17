@@ -7,6 +7,7 @@ const managerPortraits = numberedPortraits('user圖', '經紀人', 14, 17);
 
 window.SM_IMAGES = {
   base: '圖片/圖片/',
+  supervisor: 'NPC/老闆.jpeg',
   // user圖：經紀人（玩家）頭像，開場「你是誰」的頭像輪播
   // 7、11～14 是前五張的重複版本。預設照片排第一，左側接輪播末端的自訂卡。
   // 19～25 是 12/14 整理進來的新圖（原本是 0_0 (15) 這類原始檔名）
