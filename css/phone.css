@@ -682,4 +682,5 @@ button.phone-set-row{cursor:pointer}button.phone-set-row:hover{background:#00000
 .phone-story-tile>span .phone-avatar{width:22px;height:22px;flex:none;box-shadow:0 0 0 2px #de3a78}
 .phone-story-tile>span b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .phone-story-author{display:flex;align-items:center;gap:8px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;position:relative;z-index:2}
-.phone-story>header:not(.phone-story-art){z-index:3}
+.phone-story>header:not(.phone-story-art){z-index:3;padding-right:40px}
+.phone-story>[data-story-close]{z-index:4}

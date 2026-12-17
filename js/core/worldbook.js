@@ -179,7 +179,7 @@
     const ownNames=Object.keys(st.成員||{}).join('、');
     const identity=`【本局旗下團體】${st.團體?.團名||setup.group?.name||''}；成員：${ownNames}。設定不是已發生的劇情。`;
     return identity+'\n'+resolveEntries(data(), cfg.overrides).filter(e => e.enabled && (!preview||!e.hidden) && relevant(e) && String(e.content || '').trim() && routeMatch(e, route)
-      && (!e.market || e.market === setup.market) && !NARRATOR_ONLY.has(e.id) && !(publicOnly && PRIVATE_ONLY.has(e.id)) && (!e.teamScope || e.teamScope === team) && otherOK(e, game))
+      && (!e.market || e.market === setup.market) && !NARRATOR_ONLY.has(e.id) && !(publicOnly && (PRIVATE_ONLY.has(e.id) || e.hidden)) && (!e.teamScope || e.teamScope === team) && otherOK(e, game))
       .sort((a, b) => a.order - b.order)
       .map(e => `【${e.name}】${fill(e.content)}`).join('\n');
   }

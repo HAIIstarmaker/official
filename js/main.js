@@ -764,7 +764,7 @@
     const replay=root.querySelector('[data-ending-replay]');
     if(replay)replay.onclick=async()=>{if(busy||pendingMonth())return;lock(true);try{$('#reportpop').hidden=true;await showCeremony(yearReport());showAnnual();}finally{lock(false);}};
     const generate=root.querySelector('[data-ending-generate]');
-    if(generate)generate.onclick=async()=>{if(busy||pendingMonth())return;if(!apiReady()){toast('先連接 AI');return;}lock(true);try{await generateEnding();showAnnual();}finally{lock(false);renderAll();}};
+    if(generate)generate.onclick=async()=>{if(busy||pendingMonth())return;if(!apiReady()){toast('先連接 AI');return;}generate.textContent='生成結局中…';lock(true);try{await generateEnding();showAnnual();}finally{lock(false);renderAll();}};
   }
   function showAnnual() {
     $('#rp-label').textContent = '年度結算';
@@ -1667,7 +1667,7 @@
     if (busy || rejectEnded()) return;
     $('#setpop').hidden = true;
     let adv;
-    G.mutate(s => jumpTo(s, 12));
+    G.mutate((s, w) => { jumpTo(s, 12); w.測試跳年底 = true; });
     G.mutate((s,w) => { adv = W.endDay(s,w); });
     lock(true);
     try { await finishBoundary(adv); }

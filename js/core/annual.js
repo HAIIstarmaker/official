@@ -27,7 +27,7 @@
       const m = month.m;
       const found = rows.filter(r => r.m === m);
       if (found.length > 1) throw Error(m + ' 月月報重複，請檢查存檔');
-      if (m <= last && !found.length) throw Error('缺少 ' + m + ' 月結算，請讀取完整存檔');
+      if (m <= last && !found.length && !g.world?.測試跳年底) throw Error('缺少 ' + m + ' 月結算，請讀取完整存檔');
       const r = found[0];
       if (r && (!Array.isArray(r.ev) || ![r.inc,r.fans,r.rep].every(Number.isFinite) || W.monthPending(r)))
         throw Error(m + ' 月資料不完整，請先完成月底處理');
@@ -40,7 +40,7 @@
       month.summary = clean(merged.filter(n => !spansMonths(n) && timeline[n.from - 1].m === m).map(n => n.text).join(' '), 520);
       month.highlights = leaves.filter(x => x.importance === '重要').map(x => clean(x.text, 150));
       month.stats = r ? [r.rank,r.fans,r.rep,r.inc] : null;
-      month.events = [...new Set(r ? r.annualEvents || r.ev : g.world.本月事件 || [])];
+      month.events = [...new Set(r ? r.annualEvents || r.ev : (m === date.month ? (g.world.本月事件 || []) : []))];
       const extra = details.filter(x => {
         const t = turnIndex.get(x.resolvedBy || x.turnId);
         return t?.y === report.y && t.m === m;

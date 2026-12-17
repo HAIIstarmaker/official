@@ -316,7 +316,7 @@ button{font-family:inherit}
 @keyframes rise{from{transform:translateY(16px) scale(.98);opacity:0}}
 .popcard h2{font-family:var(--font-display);font-size:26px}
 .app[data-skin="c"] .popcard h2{text-transform:uppercase;font-size:34px}
-.mtoast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#17153a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.mtoast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#17153a;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:250;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 .delta{display:inline-block;font-size:11px;font-weight:700;margin-left:4px;animation:pop 1.6s ease-out forwards}
 @keyframes pop{0%{transform:translateY(4px);opacity:0}20%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
