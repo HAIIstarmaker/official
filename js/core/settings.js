@@ -41,13 +41,13 @@
       romance: true,           // 旗下藝人攻略開關（暫定預設：開）
       typing: true             // 打字效果
     },
-    memory: { recentTurns: 6, summaryEvery: 1, detail: 'detailed', knows: true },
+    memory: { recentTurns: 6, summaryEvery: 1, mergeL2: 12, mergeL3: 6, mergeL4: 3, knows: true },
     worldbook: { scanDepth: 2, budgetChars: 100000, version: 2, overrides: {} },
     display: { skin: 'a', pal: 1, fontSize: 16, lineHeight: 1.9, reduceMotion: false },
     // 已選定：選項全部由 AI 產生、通告每月由 AI 產生（舊的 demo 做法只留給測試用）
     compare: { optionsSource: 'ai', gigSource: 'ai' },
     save: { autosave: true },
-    preset: { overrides: {} }  // { 條目id: { enabled, order, content } }
+    preset: { overrides: {}, showAdvanced: false }  // { 條目id: { enabled, order, content } }；預設先藏起「預設（進階）」區塊
   };
 
   // 舊版設定（只有一組連線）轉成多組的格式；也順手修掉壞掉的資料
@@ -73,6 +73,11 @@
     // 回覆長度舊預設 1500 換成 12000；玩家自己調過的不動
     if (U.isObj(obj?.api) && !obj.api.tokensVersion && s.api.maxTokens === 1500) s.api.maxTokens = DEFAULTS.api.maxTokens;
     s.api.tokensVersion = 2;
+    for (const key of ['mergeL2','mergeL3','mergeL4']) {
+      const n = s.memory[key];
+      if (!Number.isInteger(n) || n < 2 || n > 24) s.memory[key] = DEFAULTS.memory[key];
+    }
+    delete s.memory.detail; // 舊版的摘要長度選項已停用
     s.compare = { ...DEFAULTS.compare }; // 已選定的做法，舊設定存的選擇不再沿用
     migrateApi(s.api);
     const main = s.api.profiles.find(p => p.id === s.api.main);

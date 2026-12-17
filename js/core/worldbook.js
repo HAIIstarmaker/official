@@ -13,12 +13,12 @@
   const U = SM.util;
   const CUSTOM_KEY = 'starmaker.worldbook.custom.v1';
 
-  // 匯入的世界書看不到隱藏條目，所以從原始檔補回來
+  // 舊版世界書沒有市場條目，匯出檔也不包含隱藏條目。讀取時只補缺少的項目。
   function data() {
     const base = window.STARMAKER_WORLDBOOK || { entries: [] }, custom = U.store.get(CUSTOM_KEY, null);
     if (!custom) return base;
     const ids = new Set(custom.entries.map(e => e.id));
-    return { ...custom, entries: [...custom.entries, ...(base.entries || []).filter(e => e.hidden === true && !ids.has(e.id))] };
+    return { ...custom, entries: [...custom.entries, ...(base.entries || []).filter(e => (e.hidden || e.market) && !ids.has(e.id))] };
   }
   const routeMatch = (e, route) => !e.route || [].concat(e.route).includes(route);
   // 「經紀公司・練習室」只算練習室，不會順便觸發「經紀公司」的條目；寫全名當關鍵字也能命中
@@ -103,6 +103,7 @@
     const activated = [], skipped = [];
     entries.forEach(e => {
       const team = e.teamScope;
+      if (e.market && e.market !== ctx.market) return skipped.push({ id: e.id, name: e.name, why: '不屬於這局的娛樂市場' });
       if (team && team !== ctx.team) return skipped.push({ id: e.id, name: e.name, why: '這局沒有選擇此預設團' });
       if (e.otherTeam && !(ctx.otherTeams || []).includes(e.otherTeam)) return skipped.push({ id: e.id, name: e.name, why: '這局排行榜上沒有這個預設團，或它是玩家帶的團' });
       if (!routeMatch(e, route)) return skipped.push({ id: e.id, name: e.name, why: '不屬於這局的公司路線' });
@@ -144,11 +145,11 @@
   // 開局頁提供即時草稿；預覽不可讀上一局存檔或記憶。
   function previewGame(){
     const setup=window.SM_OPENING_DRAFT?.();
-    return setup ? {setup,state:SM.State.createInitialState(setup),world:{對手:[]},turns:[],summary:'',memory:{recordedIds:[],leaves:[],months:[],years:[],people:[],plans:[],knows:[],calls:[],seq:0}} : (SM.Game?.has()?SM.Game.view():null);
+    return setup ? {setup,state:SM.State.createInitialState(setup),world:{對手:[]},turns:[],summary:'',memory:SM.Memory?.blank() || {}} : (SM.Game?.has()?SM.Game.view():null);
   }
   function scanForPreview(input) {
     const g = previewGame();
-    return withoutHidden(scan({ team: presetTeam(g?.setup), otherTeams: ['boy', 'girl'].filter(t => otherOK({ otherTeam: t }, g)), route: SM.State.routeOf(g?.setup), messages: messagesFromGame(g ? g.turns : [], input || '') }));
+    return withoutHidden(scan({ team: presetTeam(g?.setup), market: g?.setup?.market, otherTeams: ['boy', 'girl'].filter(t => otherOK({ otherTeam: t }, g)), route: SM.State.routeOf(g?.setup), messages: messagesFromGame(g ? g.turns : [], input || '') }));
   }
 
   // 給玩家看的結果要拿掉隱藏條目
@@ -160,7 +161,7 @@
   }
 
   // ---------- 給正文以外的 AI：世界設定與劇情近況 ----------
-  const NARRATOR_ONLY = new Set(['wb_player_group', 'wb_npc_rule']);
+  const NARRATOR_ONLY = new Set(['wb_player_group', 'wb_npc_rule', 'wb_market_korea', 'wb_market_china', 'wb_market_japan']);
   const PRIVATE_ONLY = new Set(['wb_manager_abilities']);
   function worldSetting(game, { publicOnly = false, relevantText, preview = false, lights = false } = {}) {
     if (!game) return '';
@@ -178,7 +179,7 @@
     const ownNames=Object.keys(st.成員||{}).join('、');
     const identity=`【本局旗下團體】${st.團體?.團名||setup.group?.name||''}；成員：${ownNames}。設定不是已發生的劇情。`;
     return identity+'\n'+resolveEntries(data(), cfg.overrides).filter(e => e.enabled && (!preview||!e.hidden) && relevant(e) && String(e.content || '').trim() && routeMatch(e, route)
-      && !NARRATOR_ONLY.has(e.id) && !(publicOnly && PRIVATE_ONLY.has(e.id)) && (!e.teamScope || e.teamScope === team) && otherOK(e, game))
+      && (!e.market || e.market === setup.market) && !NARRATOR_ONLY.has(e.id) && !(publicOnly && PRIVATE_ONLY.has(e.id)) && (!e.teamScope || e.teamScope === team) && otherOK(e, game))
       .sort((a, b) => a.order - b.order)
       .map(e => `【${e.name}】${fill(e.content)}`).join('\n');
   }
@@ -201,6 +202,7 @@
       if (!e.id) errs.push(`${at}缺少 id`); else if (ids.has(e.id)) errs.push(`${at}的 id「${e.id}」重複`); else ids.add(e.id);
       if (typeof e.content !== 'string') errs.push(`${at}缺少 content`);
       if (e.keys && !Array.isArray(e.keys)) errs.push(`${at}的 keys 要是陣列`);
+      if (e.market && !['korea', 'china', 'japan'].includes(e.market)) errs.push(`${at}的 market 要是 korea、china 或 japan`);
       if (e.route && [].concat(e.route).some(r => !['agency', 'bankrupt'].includes(r))) errs.push(`${at}的 route 要是 agency 或 bankrupt`);
       if (e.position && !['before', 'after', 'depth'].includes(e.position)) errs.push(`${at}的 position 要是 before／after／depth`);
     });
@@ -238,12 +240,12 @@
       // 預設團用全員姓名觸發角色條目。自定義團直接讀選角資料，避免把原團關係一起帶入。
       const preset = team === 'boy' || team === 'girl';
       const roster = preset && names.length ? [st0.團體.團名, ...names].join('、') : '';
-      const full = scan({ team, otherTeams: ['boy', 'girl'].filter(t => otherOK({ otherTeam: t }, g)), route: SM.State.routeOf(setup), messages: messagesFromGame(turns, [input, scene, roster].filter(Boolean).join('\n')) });
+      const full = scan({ team, market: setup.market, otherTeams: ['boy', 'girl'].filter(t => otherOK({ otherTeam: t }, g)), route: SM.State.routeOf(setup), messages: messagesFromGame(turns, [input, scene, roster].filter(Boolean).join('\n')) });
       if (names.length) {
         const kind = preset ? (team === 'boy' ? '預設男團' : '預設女團') : '自定義團體';
         const profiles = names.map(name => {
           const m = st0.成員[name];
-          const detail = [m.定位?.join('、'), m.個性?.join('、'), m.人設, !preset && m.關係 ? '與經紀人的關係：' + m.關係 : ''].filter(Boolean).join('；');
+          const detail = [m.性別, m.年齡 && m.年齡 + ' 歲', m.定位?.join('、'), m.個性?.join('、'), m.人設, !preset && m.關係 ? '與經紀人的關係：' + m.關係 : ''].filter(Boolean).join('；');
           return detail ? name + '（' + detail + '）' : name;
         });
         input += '\n【本局經紀人帶領的團體】' + kind + '「' + st0.團體.團名 + '」\n全團共 ' + names.length + ' 人：' + profiles.join('、');

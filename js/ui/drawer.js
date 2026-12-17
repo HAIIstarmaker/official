@@ -1,5 +1,5 @@
 /* 設定分頁：右側滑出的半頁抽屜，開場與之後的主畫面共用。
-   區塊：AI 連線／故事怎麼寫／預設（進階）／記憶／世界書／畫面／存檔／連線紀錄 */
+   區塊：AI 連線／故事怎麼寫／預設（進階）／世界書／記憶／畫面／存檔／連線紀錄 */
 (function () {
   'use strict';
   const SM = window.SM;
@@ -102,6 +102,15 @@
     render();
     drawer.classList.add('open'); scrim.classList.add('open'); drawer.setAttribute('aria-hidden', 'false'); drawer.inert = false; gear.setAttribute('aria-expanded', 'true');
     if (typeof section === 'string') {
+      if (section === 'preset' && !S.get('preset.showAdvanced')) {
+        const storySec = $('details[data-sec="story"]', drawer);
+        if (storySec) { storySec.open = true; storySec.scrollIntoView({ block: 'start' }); }
+        openAdvConfirm(() => {
+          const p = $('details[data-sec="preset"]', drawer);
+          if (p) { p.open = true; const pv = opts && opts.preview && $('.prompt-view', p); (pv || p).scrollIntoView({ block: 'start' }); }
+        });
+        return;
+      }
       const d = $(`details[data-sec="${section}"]`, drawer);
       if (d) { d.open = true; const pv = opts && opts.preview && $('.prompt-view', d); (pv || d).scrollIntoView({ block: 'start' }); }
     }
@@ -121,7 +130,8 @@
     const openSecs = new Set($$('details[data-sec]', body).filter(d => d.open).map(d => d.dataset.sec));
     if (!openSecs.size) openSecs.add('api');
     const scroll = body.scrollTop;
-    body.innerHTML = [secApi(), secStory(), secPreset(), secMemory(), secWorldbook(), secDisplay(), secSave(), secTest(), secLog()].join('');
+    const showPreset = !!S.get('preset.showAdvanced');
+    body.innerHTML = [secApi(), secStory(), showPreset ? secPreset() : '', secWorldbook(), secMemory(), secDisplay(), secSave(), secTest(), secLog()].join('');
     $$('details[data-sec]', body).forEach(d => { d.open = openSecs.has(d.dataset.sec); });
     // 預設編輯器：搜尋時展開所有分組；正在編輯的條目所在分組一定展開
     if (presetQ.trim()) $$('details.pgroup', body).forEach(d => { d.open = true; });
@@ -140,7 +150,7 @@
   };
   const rangeRow = (path, label, min, max, step, fmt = v => v) => {
     const v = S.get(path);
-    return `<div class="row"><label>${label}</label><div class="range"><input type="range" min="${min}" max="${max}" step="${step}" value="${v}" data-range="${path}"><output>${fmt(v)}</output></div></div>`;
+    return `<div class="row"><label>${label}</label><div class="range"><input type="range" aria-label="${esc(label)}" min="${min}" max="${max}" step="${step}" value="${v}" data-range="${path}"><output>${fmt(v)}</output></div></div>`;
   };
   // 跟酒館一樣：滑桿和數字框兩個都能調，互相同步
   const numRow = (path, label, min, max, step, note = '') => {
@@ -255,6 +265,7 @@
 
   // ===== 2. 故事怎麼寫（玩家開關，不是預設） =====
   function secStory() {
+    const adv = !!S.get('preset.showAdvanced');
     return sec('story', '故事怎麼寫', '遊戲中修改，下一回合生效', `
       <div class="row"><div class="lab">藝人互動文風</div>${chipGroup('story.interactionStyle', ['沙雕輕鬆風', '溫馨治癒風'])}</div>
       <div class="row"><div class="lab">敘事模式</div>${chipGroup('story.mode', ['RP', '小說'])}</div>
@@ -262,7 +273,41 @@
       <div class="row"><div class="lab">情感濃度 <span class="note">越高，越容易發生意料之外的戀愛關係</span></div>${chipGroup('story.emotion', ['低', '中', '高'], { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' })}</div>
       ${switchRow('story.romance', '旗下藝人攻略開關（情感濃度優先；關閉只禁止玩家攻略旗下藝人）')}
       ${switchRow('story.typing', '打字效果')}
-      <div class="note">這些開關會連動「預設（進階）」裡對應的條目。</div>`);
+      <div class="row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
+        <div class="row-inline" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="note" style="margin:0;flex:1;min-width:180px">${adv ? '已開啟「預設（進階）」區塊；這些開關會連動裡面的對應條目。' : '需要微調 AI 提示詞預設或生成參數時，可開啟進階設定。'}</span>
+          <button class="btn btn-sm" type="button" id="sm-story-adv">${adv ? '隱藏預設（進階）' : '進階設定'}</button>
+        </div>
+      </div>`);
+  }
+  function openAdvConfirm(onConfirmed) {
+    document.querySelector('.pe-modal')?.remove();
+    const wrap = document.createElement('div');
+    wrap.className = 'overlay pe-modal';
+    wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', '開啟預設（進階）');
+    wrap.innerHTML = `<div class="pe-box" style="width:min(460px,100%);height:auto;max-height:85vh;overflow:auto">
+      <div class="pe-head"><strong style="flex:1">開啟進階設定（預設）？</strong>
+        <button class="mini" type="button" data-adv-close aria-label="關閉">✕</button></div>
+      <div class="note">「預設（進階）」包含送給 AI 的提示詞條目、生成參數與近期原文回合數。一般遊玩不需要修改，任意更動可能影響劇情表現。</div>
+      <div class="note">確定要顯示「預設（進階）」區塊嗎？之後隨時可以再從「故事怎麼寫」裡隱藏。</div>
+      <div class="row-inline pe-foot" style="justify-content:flex-end;margin-top:6px">
+        <button class="btn btn-sm" type="button" data-adv-close>取消</button>
+        <button class="btn btn-sm btn-primary" type="button" data-adv-ok>確認開啟</button>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    const closeModal = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+    const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); closeModal(); } };
+    document.addEventListener('keydown', onKey, true);
+    wrap.onclick = ev => { if (ev.target === wrap || ev.target.closest('[data-adv-close]')) closeModal(); };
+    $('[data-adv-ok]', wrap).onclick = () => {
+      closeModal();
+      S.set('preset.showAdvanced', true);
+      const p = $('details[data-sec="preset"]', drawer);
+      if (p) { p.open = true; p.scrollIntoView({ block: 'start' }); }
+      toast('已開啟「預設（進階）」區塊');
+      onConfirmed?.();
+    };
+    $('[data-adv-ok]', wrap).focus();
   }
 
   // ===== 3. 預設（進階） =====
@@ -270,7 +315,7 @@
   let presetEditing = null;
   let presetPreview = false;
   let presetQ = '';        // 搜尋條目
-  let presetOnlyOn = false; // 只看開著的
+  let presetOnlyOn = false; // 只看目前套用
   function whenText(when) {
     if (!when || !Object.keys(when).length) return '永遠放';
     return Object.entries(when).map(([k, v]) => `${(SM.Preset.SWITCHES[k] || {}).label || k}＝${[].concat(v).map(x => (k === 'romance' ? (x ? '開' : '關') : x)).join('／')}`).join('、');
@@ -280,42 +325,66 @@
     if (!e.when || !Object.keys(e.when).length) return '';
     return `<div class="why">只在 ${esc(whenText(e.when))} 時放 · ${cond.ok ? (e.enabled ? '<span style="color:var(--good)">現在會放</span>' : '現在條件符合，但已關閉') : '現在不放'}</div>`;
   }
+  const presetPolicy = { fixed: '系統固定', required: '必開', choice: '單選', auto: '自動載入', optional: '選開' };
+  const presetHelp = {
+    personaDescription: '讀取這局經紀人的設定，請到經紀人頁修改。',
+    worldbook_before: '在目前狀態之前插入符合條件的世界書內容。請到世界書設定調整。',
+    worldbook_after: '在目前狀態之後插入符合條件的世界書內容。請到世界書設定調整。',
+    state: '從遊戲讀取本回合的日期、地點、活動與人物狀態。',
+    summary: '有記憶摘要時自動插入，請到記憶設定管理。',
+    history: '敘事 AI 續寫時會讀取近期的玩家行動與劇情原文。可在「歷史回合」下方調整回合數。若有漏記，會多帶原文，超過輸入上限時會先移除最早的回合。',
+    input: '放入玩家這回合送出的行動。',
+    n_think_reset: '每次生成開始時清空上一輪的提示詞變數。'
+  };
+  const presetStory = () => ({ ...S.get('story'), market: (window.SM_OPENING_DRAFT?.() || (SM.Game.has() ? SM.Game.view().setup : window.STAR_MAKER_SETUP))?.market || '' });
+  const presetList = () => SM.Preset.resolveEntries(SM.Preset.data(), S.get('preset.overrides')).filter(e => e.target === presetTarget || e.target === 'both');
+  function presetNeighbor(entries, e, dir) {
+    if (e.readOnly || e.pin) return null;
+    const group = entries.filter(x => x.group === e.group);
+    const next = group[group.indexOf(e) + dir];
+    return next && !next.readOnly && !next.pin ? next : null;
+  }
   function secPreset() {
-    const story = { ...S.get('story'), market: ((window.SM_OPENING_DRAFT?.() || (SM.Game.has() ? SM.Game.get().setup : window.STAR_MAKER_SETUP)) || {}).market || '' };
-    // 位置標記（目前狀態、歷史回合、本回合輸入、世界書、記憶、User 設定）照樣列出、可以調位置，但一定要放、不能關（🔒）
-    const entries = SM.Preset.resolveEntries(SM.Preset.data(), S.get('preset.overrides')).filter(e => e.target === presetTarget || e.target === 'both');
+    const story = presetStory(), entries = presetList();
+    let sendTokens = 0, res;
+    try { res = SM.Prompt.compose(presetTarget, '（玩家這回合的輸入）', '（本回合正文）', { preview: true }); sendTokens = res.tokens || SM.Prompt.estimateTokens(res.messages); } catch (err) { sendTokens = 0; }
+    const active = e => e.enabled && SM.Preset.checkWhen(e.when, story).ok &&
+      (!e.worldbookId || !res || res.worldbook.activated.some(w => w.id === e.worldbookId));
     const q = presetQ.trim().toLowerCase();
-    const itemHtml = (e, i) => {
-      const cond = SM.Preset.checkWhen(e.when, story);
-      const on = e.enabled && cond.ok;
+    const itemHtml = e => {
+      const on = active(e), label = presetPolicy[e.policy] || '選開';
+      const toggle = e.choice
+        ? `<input type="radio" data-choice="${esc(e.choice)}" name="story-${esc(e.choice)}" ${on ? 'checked' : ''} aria-label="${esc(e.name)}">`
+        : e.locked ? '' : `<input type="checkbox" data-entry-toggle ${e.enabled ? 'checked' : ''} aria-label="啟用 ${esc(e.name)}">`;
+      const move = (dir, title, icon) => `<button class="mini" type="button" data-move="${dir}" ${presetNeighbor(entries, e, dir) ? '' : 'disabled'} aria-label="${title}">${icon}</button>`;
       return `<div class="item ${on ? '' : 'off'}" data-entry="${esc(e.id)}">
-        <div class="item-top">${e.locked ? '<span class="lock" title="一定要放，不能關（位置可以調）">🔒</span>' : `<input type="checkbox" data-entry-toggle ${e.enabled ? 'checked' : ''} aria-label="啟用 ${esc(e.name)}">`}
-          <button type="button" class="name name-btn" data-edit title="點一下看內容、編輯">${esc(e.name)}${e.edited ? ' <span class="badge warn">已修改</span>' : ''}${e.marker ? ' <span class="badge">位置</span>' : ''}${!e.marker || e.role ? ` <span class="badge">${esc(e.role || 'system')}</span>` : ''}${e.content ? ` <span class="badge">約 ${Math.max(0, SM.Prompt.estimateTokens([{ content: e.content }]) - 4)} tokens</span>` : ''}</button>
-          <button class="mini" type="button" data-move="-1" ${i === 0 ? 'disabled' : ''} aria-label="上移">↑</button><button class="mini" type="button" data-move="1" ${i === entries.length - 1 ? 'disabled' : ''} aria-label="下移">↓</button>
-          </div>
+        <div class="item-top">${toggle}${e.choice ? '' : `<span class="badge">${label}</span>`}
+          <button type="button" class="name name-btn" data-edit title="${e.readOnly ? '查看用途' : '查看與編輯'}">${esc(e.name)}${e.edited ? ' <span class="badge warn">已修改</span>' : ''}</button>
+          ${e.pin ? '<span class="badge">固定位置</span>' : e.readOnly ? '' : move(-1, '上移', '↑') + move(1, '下移', '↓')}
+        </div>
+        ${e.marker === 'history' ? rangeRow('memory.recentTurns', '送給敘事 AI 的近期原文', 1, 30, 1, v => v + ' 回合') : ''}
+        ${e.choice ? `<div class="why">${SM.Preset.SWITCHES[e.choice].label}單選 · ${on ? '已選用' : '未選用'}</div>` : e.worldbookId ? `<div class="why">依開局地區從世界書載入 · ${on ? '已套用' : '未套用'}</div>` : whyLine(e, SM.Preset.checkWhen(e.when, story))}
       </div>`;
     };
     // 依分組收合（沒有分組的條目歸「STAR MAKER」）
     const groups = [];
-    entries.forEach((e, i) => {
+    entries.forEach(e => {
       if (q && !(`${e.name}\n${e.content || ''}`.toLowerCase().includes(q)) && presetEditing !== e.id) return;
-      if (presetOnlyOn && !e.enabled && presetEditing !== e.id) return;
+      if (presetOnlyOn && !active(e) && presetEditing !== e.id) return;
       const g = e.group || 'STAR MAKER';
       let G = groups.find(x => x.name === g);
       if (!G) { G = { name: g, list: [], on: 0 }; groups.push(G); }
-      G.list.push(itemHtml(e, i)); if (e.enabled) G.on++;
+      G.list.push(itemHtml(e)); if (active(e)) G.on++;
     });
-    const total = entries.length, onCount = entries.filter(e => e.enabled).length;
-    const items = groups.length === 1 && groups[0].name === 'STAR MAKER' ? groups[0].list.join('') : groups.map(G => `<details class="sec pgroup" data-sec="pg-${esc(G.name)}"${q ? ' open' : ''}><summary>${esc(G.name)} <small>開 ${G.on}／${G.list.length}</small></summary><div class="sec-body list">${G.list.join('')}</div></details>`).join('');
-    // 不用按預覽也看得到這次大約送多少 tokens 給 AI
-    let sendTokens = 0, res;
-    try { res = SM.Prompt.compose(presetTarget, '（玩家這回合的輸入）', '（本回合正文）', { preview: true }); sendTokens = res.tokens || SM.Prompt.estimateTokens(res.messages); } catch (err) { sendTokens = 0; }
+    groups.sort((a,b) => a.name.localeCompare(b.name, 'zh-Hant', { numeric: true }));
+    const total = entries.length, onCount = entries.filter(active).length;
+    const items = groups.length === 1 && groups[0].name === 'STAR MAKER' ? groups[0].list.join('') : groups.map(G => `<details class="sec pgroup" data-sec="pg-${esc(G.name)}"${q ? ' open' : ''}><summary>${esc(G.name)} <small>套用 ${G.on}／${G.list.length}</small></summary><div class="sec-body list">${G.list.join('')}</div></details>`).join('');
     let preview = '';
     if (presetPreview && res) {
       preview = `<div class="note" style="margin-top:8px">這次大約 ${res.tokens || SM.Prompt.estimateTokens(res.messages)} tokens（輸入上限 ${S.get('api.contextTokens')}）</div><div class="prompt-view" style="margin-top:8px">${res.annotated.map(m => `<div class="msg"><span class="role">[${m.role}]</span> <span class="from">${esc(m.from)}</span>\n${esc(m.content)}</div>`).join('')}${res.warnings.length ? `<div class="err-box">${res.warnings.map(esc).join('<br>')}</div>` : ''}</div>`;
     }
     return sec('preset', '預設（進階）', SM.Preset.isCustom() ? '使用匯入的預設' : '使用 預設/starmaker-預設.js', `
-      <div class="note">真正送給 AI、用來寫正文的 prompt 條目。「故事怎麼寫」的開關會決定哪些條目生效。</div>
+      <div class="note">系統固定只能查看。必開可編輯，不能關閉。單選會同步「故事怎麼寫」。選開可自行勾選。</div>
       <h4 class="prep-h" style="margin:12px 0 4px">生成參數</h4><div class="preset-params">
         ${numRow('api.contextTokens', '輸入上限（上下文，tokens）', 4096, 1048576, 1024, '送給 AI 的提示詞超過這個量，就從最舊的歷史回合開始拿掉')}
         ${numRow('api.maxTokens', '輸出上限（回覆長度，tokens）', 200, 100000, 100, '所有 AI 角色與子任務共用此輸出上限；思考型模型的思考也算在裡面，超過模型本身的上限時服務會回錯誤')}
@@ -324,8 +393,8 @@
         ${rangeRow('api.timeoutSec', '其他 API 逾時秒數（填表、記憶、小手機；寫正文的主 API 固定等 15 分鐘）', 10, 300, 5, v => v + ' 秒')}
         ${rangeRow('api.retries', '其他 API 自動重試次數（主 API、HTTP 錯誤除外）', 0, 5, 1, v => v + ' 次')}
       </div>
-      <div class="row-inline" style="margin:10px 0 8px;flex-wrap:wrap"><input class="text-in" data-preset-q placeholder="搜尋條目名稱或內容" value="${esc(presetQ)}" style="flex:1;min-width:10em"><label class="note" style="white-space:nowrap"><input type="checkbox" data-preset-onlyon ${presetOnlyOn ? 'checked' : ''}> 只看開著的</label><button class="btn btn-sm" type="button" data-preset-add>＋ 新增條目</button></div>
-      <div class="note" style="margin-bottom:6px;display:flex;gap:8px;align-items:baseline"><span>共 ${total} 條，開著 ${onCount} 條。${SM.Preset.isCustom() ? '目前用的是你改過的預設（存在這台電腦的瀏覽器）。' : ''}</span>${sendTokens ? `<span style="margin-left:auto;white-space:nowrap" title="照現在的預設、世界書和歷史估算，每回合會變；實際以 AI 服務回報為準">送出約 ${sendTokens.toLocaleString()}／${(+S.get('api.contextTokens') || 0).toLocaleString()} tokens</span>` : ''}</div>
+      <div class="row-inline preset-tools" style="margin:10px 0 8px;flex-wrap:wrap"><input class="text-in" data-preset-q placeholder="搜尋條目名稱或內容" value="${esc(presetQ)}" style="flex:1;min-width:0"><label class="note" style="white-space:nowrap"><input type="checkbox" data-preset-onlyon ${presetOnlyOn ? 'checked' : ''}> 只看目前套用</label><button class="btn btn-sm" type="button" data-preset-add>＋ 新增條目</button></div>
+      <div class="note preset-meta"><span>共 ${total} 條，目前套用 ${onCount} 條。${SM.Preset.isCustom() ? '目前用的是你改過的預設（存在這台電腦的瀏覽器）。' : ''}</span>${sendTokens ? `<span title="照現在的預設、世界書和歷史估算，每回合會變；實際以 AI 服務回報為準">送出約 ${sendTokens.toLocaleString()}／${(+S.get('api.contextTokens') || 0).toLocaleString()} tokens</span>` : ''}</div>
       <div class="list" data-preset-list>${items || `<div class="note">沒有符合的條目</div>`}</div>
       <div class="row-inline" style="margin-top:10px;flex-wrap:wrap">
         <button class="btn btn-sm" type="button" data-preset-preview>${presetPreview ? '收起預覽' : '預覽組好的 prompt'}</button>
@@ -343,25 +412,42 @@
     if (!e) return;
     document.querySelector('.pe-modal')?.remove();
     presetEditing = id;
-    const cond = SM.Preset.checkWhen(e.when, S.get('story'));
+    const cond = SM.Preset.checkWhen(e.when, presetStory());
     const wrap = document.createElement('div');
     wrap.className = 'overlay pe-modal'; wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', '編輯預設條目');
-    const canEdit = !(e.marker && !e.content);
+    if (e.readOnly) {
+      const help = e.worldbookId ? '只有選擇對應地區時才會載入。可在世界書設定開關。'
+        : presetHelp[e.marker || e.id] || '由遊戲自動載入。';
+      const detail = e.worldbookId ? SM.Worldbook.data().entries.find(w => w.id === e.worldbookId)?.content : e.content;
+      wrap.innerHTML = `<div class="pe-box" style="height:auto;max-height:85vh;overflow:auto">
+        <div class="pe-head"><span class="badge">${presetPolicy[e.policy]}</span><strong style="flex:1">${esc(e.name)}</strong>
+        <button class="mini" type="button" data-pe-close aria-label="關閉">✕</button></div>
+        <div class="note">${esc(help)}</div>
+        ${detail ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(detail)}</div>` : ''}</div>`;
+      wrap.setAttribute('aria-label', '查看預設條目');
+      document.body.appendChild(wrap);
+      const close = () => { wrap.remove(); presetEditing = null; document.removeEventListener('keydown', onKey, true); };
+      const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+      document.addEventListener('keydown', onKey, true);
+      wrap.onclick = ev => { if (ev.target === wrap || ev.target.closest('[data-pe-close]')) close(); };
+      $('[data-pe-close]', wrap).focus();
+      return;
+    }
     wrap.innerHTML = `<div class="pe-box">
-      <div class="pe-head">${e.locked ? '<span class="pe-on" title="遊戲一定要用到，不能關">🔒 一定要放</span>' : `<label class="pe-on"><input type="checkbox" data-pe-on ${e.enabled ? 'checked' : ''}> 開著</label>`}
+      <div class="pe-head">${e.locked ? `<span class="pe-on">${presetPolicy[e.policy]}</span>` : `<label class="pe-on"><input type="checkbox" data-pe-on ${e.enabled ? 'checked' : ''}> 開著</label>`}
         <input class="text-in" data-pe-name value="${esc(e.name)}" maxlength="60" aria-label="條目名稱">
         <select class="select-in" data-pe-role aria-label="角色">${['system', 'user', 'assistant'].map(r => `<option value="${r}" ${(e.role || 'system') === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
         <button class="mini" type="button" data-pe-close aria-label="關閉">✕</button></div>
-      <div class="note">${esc(e.group || 'STAR MAKER')}${e.edited ? ' · <span class="badge warn">已修改</span>' : ''}</div>
-      ${canEdit ? `<textarea class="text-in pe-area" data-pe-area spellcheck="false">${esc(e.content || '')}</textarea><div class="note" data-pe-count></div>` : '<div class="note">這條是位置標記（世界書、摘要、歷史放在這裡），沒有內容可以改。</div>'}
-      <div class="row-inline pe-foot"><button class="btn btn-sm btn-primary" type="button" data-pe-save>儲存</button><button class="btn btn-sm" type="button" data-pe-cancel>取消</button><button class="btn btn-sm" type="button" data-pe-reset>恢復原文</button><button class="btn btn-sm" type="button" data-pe-add>在下面新增一條</button>${e.marker ? '' : '<button class="btn btn-sm btn-danger" type="button" data-pe-del>刪除這條</button>'}</div>
+      <div class="note">${esc(e.group || 'STAR MAKER')}${whyLine(e, cond)}${e.edited ? ' · <span class="badge warn">已修改</span>' : ''}</div>
+      <textarea class="text-in pe-area" data-pe-area spellcheck="false">${esc(e.content || '')}</textarea><div class="note" data-pe-count></div>
+      <div class="row-inline pe-foot"><button class="btn btn-sm btn-primary" type="button" data-pe-save>儲存</button><button class="btn btn-sm" type="button" data-pe-cancel>取消</button><button class="btn btn-sm" type="button" data-pe-reset>恢復原文</button><button class="btn btn-sm" type="button" data-pe-add>在下面新增一條</button>${e.locked ? '' : '<button class="btn btn-sm btn-danger" type="button" data-pe-del>刪除這條</button>'}</div>
     </div>`;
     document.body.appendChild(wrap);
     const q = sel => wrap.querySelector(sel);
     const area = q('[data-pe-area]');
     const count = () => { if (area) q('[data-pe-count]').textContent = `${area.value.length} 字，大約 ${Math.max(0, SM.Prompt.estimateTokens([{ content: area.value }]) - 4)} tokens`; };
     count(); if (area) area.addEventListener('input', count);
-    const dirty = () => (area && area.value !== (e.content || '')) || q('[data-pe-name]').value !== e.name;
+    const dirty = () => area.value !== (e.content || '') || q('[data-pe-name]').value !== e.name || q('[data-pe-role]').value !== (e.role || 'system');
     const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); presetEditing = null; render(); };
     const tryClose = () => { if (!dirty()) return close(); confirmBtn(q('[data-pe-cancel]'), '還沒儲存，再按一次關掉', close); };
     const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); tryClose(); } };
@@ -370,6 +456,7 @@
     q('[data-pe-close]').onclick = tryClose; q('[data-pe-cancel]').onclick = tryClose;
     if (q('[data-pe-on]')) q('[data-pe-on]').onchange = ev => setOv({ enabled: ev.target.checked });
     q('[data-pe-save]').onclick = () => {
+      if (e.locked && !area.value.trim()) { toast('必開與單選條目需要保留內容。', true); area.focus(); return; }
       const patch = { name: q('[data-pe-name]').value.trim() || '未命名', role: q('[data-pe-role]').value };
       if (area) patch.content = area.value;
       setOv(patch); toast('已儲存'); close();
@@ -395,13 +482,15 @@
         <button class="btn btn-sm" type="button" data-mem-save="${k}" style="margin-top:6px">儲存</button></div></details>`;
     const pendingN = g ? g.turns.filter(t => t.status === 'done' && !mem.recordedIds.includes(t.id)).length : 0;
     return sec('memory', '記憶', '只在這裡看得到', `
-      <div class="note" style="margin-bottom:8px">記憶只給 AI 看，遊戲畫面不會出現。每回合記一筆小摘要，月底整理成月份回顧，十二月底整理成年度回顧；另外記成員小檔案、約定與伏筆、成員知道你什麼。用的是「記憶 API」。</div>
-      ${rangeRow('memory.recentTurns', '每次送給 AI 的最近回合數（原文）', 1, 30, 1, v => v + ' 回合')}
+      <div class="note">記憶 AI 每回合記一筆 L1，標為「一般」或「重要」。合併後保留各樓摘要，重要事件會隨上層摘要一起送給敘事 AI。</div>
       ${rangeRow('memory.summaryEvery', '每幾回合記一次（0 = 不記）', 0, 10, 1, v => (+v ? v + ' 回合' : '不記'))}
-      <div class="row"><label>摘要寫多細</label>${chipGroup('memory.detail', ['detailed', 'brief'], { detailed: '詳細（資訊多）', brief: '精簡（比較省）' })}</div>
+      <details class="sec" data-sec="mem-merge"><summary>分層合併 <small>${[2,3,4].map(n => S.get('memory.mergeL' + n)).join('／')} 筆</small></summary><div class="sec-body">
+        <div class="note">由最早的紀錄依序合併，跨月繼續累計。調整筆數後，已合併的摘要會保留。</div>
+        ${[2,3,4].map(n => rangeRow('memory.mergeL' + n, `L${n-1} 合併為一筆 L${n}`, 2, 24, 1, v => v + ' 筆')).join('')}
+      </div></details>
       ${switchRow('memory.knows', '成員只知道記下來的事（防止成員什麼都知道）')}
       ${g ? `<div class="row-inline" style="margin:8px 0"><button class="btn btn-sm" type="button" id="sm-mem-run" ${memBusy ? 'disabled' : ''}>${memBusy ? '整理中…' : '現在整理一次'}</button><span class="note">還沒記的回合：${pendingN} 個</span></div>
-        ${['leaves', 'months', 'years', 'people', 'plans', 'knows', 'calls'].map(box).join('')}
+        ${['leaves', 'l2', 'l3', 'l4', 'people', 'plans', 'knows', 'calls'].map(box).join('')}
         ${g.summary ? `<div class="row"><label>舊版前情摘要 <span class="note">之前的版本留下的，還是會送給 AI；清空就不送</span></label><textarea class="text-in" id="sm-summary" rows="4">${esc(g.summary)}</textarea><button class="btn btn-sm" type="button" id="sm-summary-save" style="margin-top:6px">儲存</button></div>` : ''}
         <details class="sec mem-box" data-sec="mem-preview"><summary>這次會送給 AI 的記憶 <small>預覽</small></summary><div class="sec-body"><pre class="mem-pre">${esc(M.contextText(g) || '（還沒有記憶）')}</pre></div></details>`
       : '<div class="note">開始遊戲後才會有記憶。</div>'}`);
@@ -470,7 +559,10 @@
       if (g.dataset.chips === 'display.skin') S.set('display.pal', 1); // 換樣式時配色回到第一套
     }));
     $$('[data-range]', body).forEach(r => {
-      r.addEventListener('input', () => { r.nextElementSibling.textContent = r.value; });
+      r.addEventListener('input', () => {
+        const unit = r.dataset.range === 'memory.recentTurns' ? ' 回合' : r.dataset.range.startsWith('memory.mergeL') ? ' 筆' : '';
+        r.nextElementSibling.textContent = r.value + unit;
+      });
       r.addEventListener('change', () => S.set(r.dataset.range, +r.value));
     });
     $$('[data-num-range]', body).forEach(r => {
@@ -539,42 +631,62 @@
       btn.disabled = false; btn.textContent = label;
     }));
 
+    // 故事怎麼寫：進階設定（預設區塊顯示開關）
+    const advBtn = $('#sm-story-adv', body);
+    if (advBtn) advBtn.addEventListener('click', () => {
+      if (S.get('preset.showAdvanced')) { S.set('preset.showAdvanced', false); toast('已隱藏「預設（進階）」區塊'); }
+      else openAdvConfirm();
+    });
+
     // 預設（進階）
-    const ov = () => S.get('preset.overrides') || {};
-    const setOv = (id, patch) => { const o = ov(); o[id] = { ...(o[id] || {}), ...patch }; S.set('preset.overrides', o); };
-    $$('[data-entry]', body).forEach(item => {
-      const id = item.dataset.entry;
-      $('[data-entry-toggle]', item)?.addEventListener('change', e => setOv(id, { enabled: e.target.checked }));
-      $$('[data-move]', item).forEach(b => b.addEventListener('click', () => {
-        // 和相鄰條目交換順序
-        const list = SM.Preset.resolveEntries(SM.Preset.data(), ov()).filter(e => e.target === presetTarget || e.target === 'both');
-        const i = list.findIndex(e => e.id === id), j = i + +b.dataset.move;
-        if (j < 0 || j >= list.length) return;
-        let a = list[i].order, c = list[j].order;
-        if (a === c) c = a + (+b.dataset.move); // 同順序的條目也能分開
-        setOv(list[i].id, { order: c }); setOv(list[j].id, { order: a });
-      }));
-      $('[data-edit]', item).addEventListener('click', () => openEntry(id));
-    });
-    $('[data-preset-preview]', body).addEventListener('click', () => { presetPreview = !presetPreview; render(); });
-    const pq = $('[data-preset-q]', body);
-    let pqTimer = 0;
-    pq.addEventListener('input', () => { clearTimeout(pqTimer); pqTimer = setTimeout(() => { presetQ = pq.value; render(); const n = $('[data-preset-q]', drawer); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
-    $('[data-preset-onlyon]', body).addEventListener('change', e => { presetOnlyOn = e.target.checked; render(); });
-    $('[data-preset-add]', body).addEventListener('click', () => { const nid = SM.Preset.addEntry({ target: presetTarget }); presetQ = ''; render(); openEntry(nid, true); });
-    $('[data-preset-export]', body).addEventListener('click', () => { U.download('STARMAKER_預設.json', JSON.stringify(SM.Preset.exportMerged(), null, 2)); });
-    $('[data-preset-import]', body).addEventListener('change', async e => {
-      const f = e.target.files[0]; if (!f) return;
-      try { SM.Preset.setCustom(JSON.parse(await U.readFile(f))); S.set('preset.overrides', {}); toast('已匯入預設'); }
-      catch (err) { toast('匯入失敗：' + err.message, true); }
-    });
-    $('[data-preset-reset]', body).addEventListener('click', e => confirmBtn(e.target, '再按一次：清除所有修改', () => { SM.Preset.clearCustom(); S.set('preset.overrides', {}); toast('已恢復原始預設'); }));
+    if ($('details[data-sec="preset"]', body)) {
+      const ov = () => S.get('preset.overrides') || {};
+      const setOv = (id, patch) => { const o = ov(); o[id] = { ...(o[id] || {}), ...patch }; S.set('preset.overrides', o); };
+      $$('[data-entry]', body).forEach(item => {
+        const id = item.dataset.entry;
+        $('[data-entry-toggle]', item)?.addEventListener('change', e => setOv(id, { enabled: e.target.checked }));
+        const radio = $('[data-choice]', item);
+        if (radio) radio.onchange = () => {
+          const entry = presetList().find(e => e.id === id);
+          if (entry?.choice && radio.checked) S.set('story.' + entry.choice, entry.when[entry.choice]);
+        };
+        $$('[data-move]', item).forEach(b => b.addEventListener('click', () => {
+          const list = presetList(), e = list.find(x => x.id === id);
+          if (!e) return;
+          const dir = +b.dataset.move, next = presetNeighbor(list, e, dir);
+          if (!next) return;
+          const changes = ov();
+          changes[id] = { ...changes[id], order: next.order };
+          changes[next.id] = { ...changes[next.id], order: e.order };
+          if (e.order === next.order) changes[id].order += dir * 0.0001;
+          S.set('preset.overrides', changes);
+        }));
+        $('[data-edit]', item).addEventListener('click', () => openEntry(id));
+      });
+      $('[data-preset-preview]', body).addEventListener('click', () => { presetPreview = !presetPreview; render(); });
+      const pq = $('[data-preset-q]', body);
+      let pqTimer = 0;
+      pq.addEventListener('input', () => { clearTimeout(pqTimer); pqTimer = setTimeout(() => { presetQ = pq.value; render(); const n = $('[data-preset-q]', drawer); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 250); });
+      $('[data-preset-onlyon]', body).addEventListener('change', e => { presetOnlyOn = e.target.checked; render(); });
+      $('[data-preset-add]', body).addEventListener('click', () => { const nid = SM.Preset.addEntry({ target: presetTarget }); presetQ = ''; render(); openEntry(nid, true); });
+      $('[data-preset-export]', body).addEventListener('click', () => { U.download('STARMAKER_預設.json', JSON.stringify(SM.Preset.exportMerged(), null, 2)); });
+      $('[data-preset-import]', body).addEventListener('change', async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { SM.Preset.setCustom(JSON.parse(await U.readFile(f))); S.set('preset.overrides', {}); toast('已匯入預設'); }
+        catch (err) { toast('匯入失敗：' + err.message, true); }
+      });
+      $('[data-preset-reset]', body).addEventListener('click', e => confirmBtn(e.target, '再按一次：清除所有修改', () => { SM.Preset.clearCustom(); S.set('preset.overrides', {}); toast('已恢復原始預設'); }));
+    }
 
     // 記憶
     const sumSave = $('#sm-summary-save', body);
     if (sumSave) sumSave.addEventListener('click', () => { SM.Game.setSummary($('#sm-summary', body).value); toast('已儲存摘要'); });
     body.querySelectorAll('[data-mem-save]').forEach(b => b.addEventListener('click', () => {
       const k = b.dataset.memSave; const bad = SM.Memory.save(k, body.querySelector(`[data-mem-text="${k}"]`).value);
+      if (bad.length && ['leaves','l2','l3','l4'].includes(k)) {
+        toast(`未儲存，請檢查這一行「${bad[0].slice(0, 30)}」`, true);
+        return;
+      }
       toast(bad.length ? `已儲存；有 ${bad.length} 行格式不對沒有存：${bad[0].slice(0, 30)}` : '已儲存', !!bad.length); render();
     }));
     const memRun = $('#sm-mem-run', body);

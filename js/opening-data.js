@@ -49,7 +49,7 @@ window.STARMAKER_OPENING = {
   // ===== 你是誰（經紀人） =====
   manager: [
     { key: 'gender', name: '性別', opts: ['男', '女', '不說'] },
-    { key: 'age', name: '年紀', range: [18, 80], diceRange: [22, 45], hint: '拉桿或直接填數字' },
+    { key: 'age', name: '年齡', diceRange: [22, 45], hint: '選填' },
     { key: 'identity', name: '入局身份', opts: [
       '被前東家封殺的王牌經紀人',
       '選秀第 101 名，差一名出道，乾脆轉當經紀人',
@@ -107,27 +107,27 @@ window.STARMAKER_OPENING = {
 
   // ===== 團員 =====
   skillRange: [40, 99],
-  initialRanges: { 體力: [65, 95], 壓力: [10, 40], 好感度: [30, 75], 人氣: [10, 40] },
+  initialRanges: { 體力: [65, 95], 壓力: [10, 40], 人氣: [0, 100] },
   positions: ['隊長', '主唱', '副唱', '門面', '舞擔', 'Rapper', '忙內'],
-  memberHooks: ['冰山臉，其實很怕寂寞', '國民弟弟', '行走的小太陽', '反差萌', '神秘感', '綜藝咖', '天才但很懶', '努力型吊車尾', '前童星', '富家少爺來體驗人生', '身分成謎（自稱外星人）', '過氣網紅想翻身'],
+  memberHooks: ['冰山臉，其實很怕寂寞', '國民妹妹／弟弟', '行走的小太陽', '反差萌', '神秘感', '綜藝咖', '天才但很懶', '努力型吊車尾', '前童星', '富家千金／少爺來體驗人生', '身分成謎（自稱外星人）', '過氣網紅想翻身'],
   memberRelations: ['你親自挖來的', '公司硬塞給你的', '從小就認識', '一開始很討厭你', '欠你一筆錢', '你還不知道他的真實身分', '曾經是你的粉絲（可能是學長姐、學弟妹或鄰居哥哥姊姊那種「粉絲」，經紀人不一定當過明星或偶像）', '前經紀人跑路後被你接手'],
   memberTraits: ['溫柔', '毒舌', '話少', '黏人', '好勝', '迷糊', '認真', '愛搞笑', '慢熱', '傲嬌', '可靠', '愛撒嬌', '吃貨', '潔癖'],
   skills: ['歌唱', '舞蹈', '表演', '魅力', '綜藝', '創作'],
 
   // 預設團員（Prism-Pulse）
   defaultMembers: [
-    { name: '林敘', relation: '你親自挖來的', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.captain) : '', positions: ['隊長', '主唱'], hook: '冰山臉，其實很怕寂寞', traits: ['可靠', '話少'], 體力: 78, 壓力: 32, 好感度: 65, 人氣: 30, skills: { 歌唱: 88, 舞蹈: 72, 表演: 66, 魅力: 74, 綜藝: 58, 創作: 50 } },
-    { name: '季白', relation: '你親自挖來的', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[0]) : '', positions: ['舞擔'], hook: '天才但很懶', traits: ['好勝', '傲嬌'], 體力: 88, 壓力: 20, 好感度: 70, 人氣: 35, skills: { 歌唱: 60, 舞蹈: 94, 表演: 80, 魅力: 70, 綜藝: 62, 創作: 40 } },
-    { name: '言澈', relation: '前經紀人跑路後被你接手', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[1]) : '', positions: ['副唱'], hook: '神秘感', traits: ['慢熱', '溫柔'], 體力: 60, 壓力: 45, 好感度: 52, 人氣: 26, skills: { 歌唱: 82, 舞蹈: 58, 表演: 60, 魅力: 68, 綜藝: 38, 創作: 85 } },
-    { name: '向陽', relation: '曾經是你的粉絲（可能是學長姐、學弟妹或鄰居哥哥姊姊那種「粉絲」，經紀人不一定當過明星或偶像）', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[2]) : '', positions: ['Rapper', '忙內'], hook: '行走的小太陽', traits: ['愛搞笑', '黏人'], 體力: 92, 壓力: 15, 好感度: 75, 人氣: 28, skills: { 歌唱: 55, 舞蹈: 80, 表演: 72, 魅力: 76, 綜藝: 84, 創作: 62 } }
+    { name: '林敘', relation: '你親自挖來的', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.captain) : '', positions: ['隊長', '主唱'], hook: '冰山臉，其實很怕寂寞', traits: ['可靠', '話少'], 體力: 78, 壓力: 32, 好感度: 12, 人氣: 30, skills: { 歌唱: 88, 舞蹈: 72, 表演: 66, 魅力: 74, 綜藝: 58, 創作: 50 } },
+    { name: '季白', relation: '你親自挖來的', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[0]) : '', positions: ['舞擔'], hook: '天才但很懶', traits: ['好勝', '傲嬌'], 體力: 88, 壓力: 20, 好感度: 15, 人氣: 35, skills: { 歌唱: 60, 舞蹈: 94, 表演: 80, 魅力: 70, 綜藝: 62, 創作: 40 } },
+    { name: '言澈', relation: '前經紀人跑路後被你接手', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[1]) : '', positions: ['副唱'], hook: '神秘感', traits: ['慢熱', '溫柔'], 體力: 60, 壓力: 45, 好感度: 16, 人氣: 26, skills: { 歌唱: 82, 舞蹈: 58, 表演: 60, 魅力: 68, 綜藝: 38, 創作: 85 } },
+    { name: '向陽', relation: '曾經是你的粉絲（可能是學長姐、學弟妹或鄰居哥哥姊姊那種「粉絲」，經紀人不一定當過明星或偶像）', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[2]) : '', positions: ['Rapper', '忙內'], hook: '行走的小太陽', traits: ['愛搞笑', '黏人'], 體力: 92, 壓力: 15, 好感度: 24, 人氣: 28, skills: { 歌唱: 55, 舞蹈: 80, 表演: 72, 魅力: 76, 綜藝: 84, 創作: 62 } }
   ],
 
   // 預設女團（Lumière）
   defaultGirls: [
-    { name: '夏梨', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.夏梨) : '', positions: ['隊長', '主唱'], hook: '記得每個人的暖嗓習慣', relation: '主動交接行程的隊長', traits: ['可靠', '溫柔'], 體力: 76, 壓力: 30, 好感度: 62, 人氣: 32, skills: { 歌唱: 86, 舞蹈: 70, 表演: 68, 魅力: 78, 綜藝: 60, 創作: 52 } },
-    { name: '以岑', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.以岑) : '', positions: ['舞擔'], hook: '看排練回放先看隊形', relation: '會直接問清楚鏡頭安排', traits: ['好勝', '慢熱'], 體力: 90, 壓力: 22, 好感度: 55, 人氣: 34, skills: { 歌唱: 58, 舞蹈: 93, 表演: 82, 魅力: 74, 綜藝: 55, 創作: 44 } },
-    { name: '安若', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.安若) : '', positions: ['副唱'], hook: '會把環境聲寫進歌裡', relation: '公事回得快，私下話少', traits: ['話少', '認真'], 體力: 62, 壓力: 40, 好感度: 50, 人氣: 25, skills: { 歌唱: 84, 舞蹈: 60, 表演: 62, 魅力: 66, 綜藝: 40, 創作: 86 } },
-    { name: '予晴', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.予晴) : '', positions: ['Rapper', '忙內'], hook: '短髮，擅長接話和救場', relation: '第一個找你聊團體直播', traits: ['愛搞笑', '黏人'], 體力: 92, 壓力: 14, 好感度: 72, 人氣: 27, skills: { 歌唱: 56, 舞蹈: 82, 表演: 70, 魅力: 77, 綜藝: 85, 創作: 58 } }
+    { name: '夏梨', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.夏梨) : '', positions: ['隊長', '主唱'], hook: '溫柔治癒系，卻是全團最強心臟', relation: '主動交接行程的隊長', traits: ['可靠', '溫柔'], 體力: 76, 壓力: 30, 好感度: 20, 人氣: 32, skills: { 歌唱: 86, 舞蹈: 70, 表演: 68, 魅力: 78, 綜藝: 60, 創作: 52 } },
+    { name: '以岑', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.以岑) : '', positions: ['舞擔'], hook: '冷豔神顏舞擔，開口卻超呆萌', relation: '會直接問清楚鏡頭安排', traits: ['好勝', '慢熱'], 體力: 90, 壓力: 22, 好感度: 14, 人氣: 34, skills: { 歌唱: 58, 舞蹈: 93, 表演: 82, 魅力: 74, 綜藝: 55, 創作: 44 } },
+    { name: '安若', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.安若) : '', positions: ['副唱'], hook: '看似高冷實際社恐', relation: '公事回得快，私下話少', traits: ['話少', '認真'], 體力: 62, 壓力: 40, 好感度: 13, 人氣: 25, skills: { 歌唱: 84, 舞蹈: 60, 表演: 62, 魅力: 66, 綜藝: 40, 創作: 86 } },
+    { name: '予晴', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.lumiere.予晴) : '', positions: ['Rapper', '忙內'], hook: '甜妹臉蛋，硬核 Rapper', relation: '第一個找你聊團體直播', traits: ['愛搞笑', '黏人'], 體力: 92, 壓力: 14, 好感度: 23, 人氣: 27, skills: { 歌唱: 56, 舞蹈: 82, 表演: 70, 魅力: 77, 綜藝: 85, 創作: 58 } }
   ],
   // 團員：預設男團／預設女團／自定義
   teams: {

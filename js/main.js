@@ -26,7 +26,7 @@
   const game = () => renderSnapshot || G.view();
   let busy = false;
   let monthStage = null, monthRunning = false;
-  const monthLabels={advice:'經營建議',rivals:'對手團數據更新',gigs:'新月份通告生成',memory:'月份記憶整理'};
+  const monthLabels={advice:'經營建議',rivals:'對手團數據更新',gigs:'新月份通告生成',memory:'劇情記憶整理'};
   // 報告與續跑仍取得完整月報；只有開關判斷使用布林值。
   const pendingReport = () => W.pendingMonth(game().world);
   const pendingMonth = () => renderSnapshot ? !!W.pendingMonth(renderSnapshot.world) : G.hasPendingMonth();
@@ -1143,7 +1143,7 @@
       <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
         <div><h3>能力</h3><div class="stats" style="margin-top:8px">${Object.entries(m.技能).map(([k, v]) => `<span>${esc(k)}</span><div class="bar"><i style="width:${num(v)}%"></i></div><b>${num(v)}</b>`).join('')}</div></div>
         <div><h3>狀態</h3><div class="stats" style="margin-top:8px"><span>體力</span><div class="bar"><i style="width:${num(m.體力)}%"></i></div><b>${num(m.體力)}</b><span>壓力</span><div class="bar st"><i style="width:${Math.min(100, num(m.壓力))}%;background:var(--bad)"></i></div><b>${num(m.壓力)}</b><span>好感</span><div class="bar"><i style="width:${num(m.好感度)}%"></i></div><b>${num(m.好感度)}</b></div></div>
-        ${m.人設 || m.關係 || (m.個性 || []).length ? `<div class="legend">${esc([m.人設, m.關係, (m.個性 || []).join('、')].filter(Boolean).join('｜'))}</div>` : ''}
+        ${m.人設 || m.關係 || (m.個性 || []).length ? `<div class="legend">${esc([m.人設, SM.State.relationLabel(m.關係), (m.個性 || []).join('、')].filter(Boolean).join('｜'))}</div>` : ''}
         <div><h3>已接取通告（日期及時段）</h3>${memberGigHTML(game(),n)}</div>
         <div><h3>個人行程（本週）</h3><div class="week" style="margin-top:8px">${W.DAYS.map((d, i) => `<label class="day ${i === di ? 'today' : ''}"><span class="dh">${d}${i === di ? '・今天' : ''}</span><select data-d="${i}">${W.ACTS.map(a => `<option ${a === m.行程[i] ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`).join('')}</div></div>
       </div>`;

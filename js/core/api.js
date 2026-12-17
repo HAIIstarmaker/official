@@ -35,7 +35,7 @@
     RATE_LIMIT:      { title: '請求太頻繁', hint: '服務暫時限制了次數，請稍等一下再試。', retry: true },
     MODEL_NOT_FOUND: { title: '找不到這個模型', hint: '這個模型名稱不存在或你的帳號不能用。重新按「連線」拉取清單再選一次。', retry: false },
     NOT_FOUND:       { title: '找不到 API 路徑', hint: '網址可能少了 /v1 或多打了字。OpenAI 相容服務的網址通常以 /v1 結尾。', retry: false },
-    CONTEXT_LENGTH:  { title: '內容太長', hint: '送出的內容超過模型上限。可以減少「保留最近回合數」或世界書字數上限。', retry: false },
+    CONTEXT_LENGTH:  { title: '內容太長', hint: '送出的內容超過模型上限。可以到「預設」的「歷史回合」減少原文回合數，或調低世界書字數上限。', retry: false },
     BAD_REQUEST:     { title: '請求被拒絕', hint: '服務不接受這次的參數。看下方伺服器訊息；常見原因是模型不支援某個參數。', retry: false },
     CONTENT_FILTER:  { title: '內容被服務擋下', hint: '這次的內容觸發了服務的安全過濾。換個說法或重新生成。', retry: false },
     SERVER:          { title: '服務端出錯', hint: '對方伺服器暫時有問題，稍後再試。', retry: true },

@@ -15,6 +15,10 @@
       m: i + 1, events: [], highlights: [], notes: []
     }));
     const mem = g.memory || {};
+    // 年報按月核對 L1。跨月的合併摘要只能放入全年回顧，不歸到單一月份。
+    const timeline = g.turns.filter(t => t.y === report.y).map(t => ({ ...t, status: 'done' }));
+    const merged = SM.Memory.layerSummaries({ memory: mem, turns: timeline }).filter(n => n.level > 1);
+    const spansMonths = n => timeline[n.from - 1].m !== timeline[n.to - 1].m;
     const missing = [];
     const turnIndex = new Map(g.turns.map(t => [t.id,t]));
     const details = [...(mem.people || []), ...(mem.calls || []), ...(mem.plans || [])]
@@ -27,20 +31,14 @@
       const r = found[0];
       if (r && (!Array.isArray(r.ev) || ![r.inc,r.fans,r.rep].every(Number.isFinite) || W.monthPending(r)))
         throw Error(m + ' 月資料不完整，請先完成月底處理');
-      const summary = mem.months?.find(x => x.y === report.y && x.m === m && hasText(x));
       const turns = g.turns.filter(t => t.y === report.y && t.m === m && clean(t.narrative));
-      const leaves = (mem.leaves || []).filter(x => x.y === report.y && x.m === m && hasText(x));
-      // Empty months, explicitly disabled memory and the unfinished bankruptcy month have no required rollup.
+      const leaves = (mem.leaves || []).filter(x => turnIndex.get(x.turnId)?.y === report.y && turnIndex.get(x.turnId).m === m && hasText(x));
       const required = r && r.monthWork?.tasks.memory !== 'skipped' && !r.memoryDisabled &&
-        (r.monthWork || +S.get('memory.summaryEvery'));
-      if (required && (turns.length || leaves.length) && !summary) missing.push(m);
-      if (required && summary && Array.isArray(summary.childIds) && summary.childIds.length) {
-        const children = new Set(summary.childIds);
-        const recorded = new Set(leaves.map(l => l.turnId));
-        if (turns.some(t => !recorded.has(t.id)) || leaves.some(l => !children.has(l.id)))
-          throw Error(m + ' 月記憶未涵蓋已完成的劇情，請檢查記憶表格');
-      }
-      month.summary = clean(summary?.text, 520);
+        +S.get('memory.summaryEvery');
+      const recorded = new Set(leaves.map(l => l.turnId));
+      if (required && turns.some(t => !recorded.has(t.id))) missing.push(m);
+      month.summary = clean(merged.filter(n => !spansMonths(n) && timeline[n.from - 1].m === m).map(n => n.text).join(' '), 520);
+      month.highlights = leaves.filter(x => x.importance === '重要').map(x => clean(x.text, 150));
       month.stats = r ? [r.rank,r.fans,r.rep,r.inc] : null;
       month.events = [...new Set(r ? r.annualEvents || r.ev : g.world.本月事件 || [])];
       const extra = details.filter(x => {
@@ -57,10 +55,7 @@
       month.notes = [...leaves.map(x => clean(x.text, 150)), ...extra];
     }
     if (rows.some(r => !months[r.m-1] || months[r.m-1].m !== r.m)) throw Error('月報日期異常');
-    const year = mem.years?.find(x => x.y === report.y && hasText(x));
-    const december = rows.find(r => r.m === 12);
-    if (report.formal && december?.monthWork?.tasks.memory === 'done' && !december.memoryDisabled &&
-        !year && (months.some(m => m.summary) || missing.length) && !missing.includes(12)) missing.push(12);
+    const year = merged.filter(spansMonths).map(n => n.text).join(' ');
     if (report.formal && (!report.awards?.length || report.awards.some(a => !a.title || !a.winner || typeof a.won !== 'boolean')))
       throw Error('正式得獎名單不完整');
     // Dates in the activity ledger are one-based days of the year.
@@ -76,7 +71,7 @@
       months[i].notes.unshift(item);
       if (a.action || a.gigId || keyMoment.test(item)) months[i].events.push((a.gigId ? '通告｜' : '') + item);
     }
-    return { months, missing, year: clean(year?.text, 900) };
+    return { months, missing, year: clean(year, 900) };
   }
 
   // Reserve official results and one row per month first. Add equal-depth

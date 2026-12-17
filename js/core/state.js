@@ -82,6 +82,18 @@
     return n;
   }
 
+  // 只在開局用個性估算好感。多選取平均，沒選或看不出親疏時保留距離。
+  const traitAffinity = new Map([
+    ['戒備', 10], ['疏離', 11], ['冷漠', 12], ['冷淡', 13], ['慢熱', 13], ['話少', 14],
+    ['毒舌', 14], ['傲嬌', 15], ['內斂', 16], ['好勝', 16], ['獨立', 17], ['理性', 18],
+    ['可靠', 19], ['溫柔', 22], ['隨和', 23], ['友善', 24], ['愛搞笑', 25],
+    ['黏人', 26], ['愛撒嬌', 27], ['開朗', 28], ['熱情', 30], ['自來熟', 32]
+  ]);
+  function initialAffinity(traits) {
+    const scores = (Array.isArray(traits) ? traits : []).map(t => traitAffinity.get(t)).filter(Number.isFinite);
+    return scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 18;
+  }
+
   // ---------- 由開場設定建立初始狀態 ----------
   function createInitialState(setup) {
     const s = setup || {};
@@ -102,7 +114,9 @@
         個性: [...(m.traits || [])],
         人設: m.hook || '',
         關係: m.relation || '',
-        體力: m.體力 ?? 80, 壓力: m.壓力 ?? 20, 好感度: m.好感度 ?? 50, 人氣: m.人氣 ?? 20,
+        ...(m.gender ? { 性別: m.gender } : {}),
+        ...(m.age ? { 年齡: m.age } : {}),
+        體力: m.體力 ?? 80, 壓力: m.壓力 ?? 20, 好感度: m.好感度 ?? initialAffinity(m.traits), 人氣: m.人氣 ?? 20,
         技能: skills,
         心聲: '',
         臨時地點: '',
@@ -539,7 +553,7 @@
   }
   const Game = {
     newGame(setup) {
-      game = { format: 'starmaker-game', version: 2, id: U.uid('game'), createdAt: new Date().toISOString(), setup: U.clone(setup || {}), state: createInitialState(setup), world: SM.World ? SM.World.initial(setup) : {}, turns: [], summary: '', summaryUpTo: 0, memory: { recordedIds: [], leaves: [], months: [], years: [], people: [], plans: [], knows: [], calls: [], seq: 0 } };
+      game = { format: 'starmaker-game', version: 2, id: U.uid('game'), createdAt: new Date().toISOString(), setup: U.clone(setup || {}), state: createInitialState(setup), world: SM.World ? SM.World.initial(setup) : {}, turns: [], summary: '', summaryUpTo: 0, memory: SM.Memory?.blank() || {} };
       if (SM.World) { SM.World.migrate(game); SM.World.publishRivals(game.state, game.world); } // 對手團第一個月的動態開局就排好；新開的遊戲也補齊欄位（和讀檔後的形狀一致，通告也排好日期）
       bus.emit('change', { type: 'new' });
       return Game.get();
@@ -692,6 +706,10 @@
 
   SM.State = { RULES, SKILLS, MARKETS, marketOf, routeOf, safeName, findRule, createInitialState, parseJudgeOutput, applyChanges, extractJson, scoreDelta, checkWork, calculateActivity, calculateEvent };
   SM.State.managerBio = managerBio;
+  SM.State.initialAffinity = initialAffinity;
+  // 舊存檔與 AI 仍用完整原文，畫面只顯示關係名稱。玩家自填的括號保留。
+  SM.State.relationLabel = value => typeof value === 'string' && value.startsWith('曾經是你的粉絲（可能是學長姐、')
+    ? '曾經是你的粉絲' : value;
   SM.State.managerDescription = managerDescription;
   SM.Game = Game;
 })();

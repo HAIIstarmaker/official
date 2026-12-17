@@ -18,7 +18,7 @@ window.SM_IMAGES = {
   map: { 上午: '地圖/上午.jpeg', 下午: '地圖/下午.jpeg', 傍晚: '地圖/傍晚.jpeg', 深夜: '地圖/深夜.jpeg' },
   presetMale: ['預設團/季白.png', '預設團/言澈.png', '預設團/向陽.png', '預設團/程燁.png'],
   // 預設團：隊長林敘的角色圖＋林敘的兩張 CG（結局畫面還沒做，先記在這裡）
-  captain: '預設團/林敘-頭像.png',
+  captain: '預設團/林敘-頭像.jpg',
   lumiere: {
     夏梨: '預設團/夏梨.png',
     以岑: '預設團/以岑.png',
@@ -34,7 +34,8 @@ window.SM_IMAGES = {
 // 地圖和 CG 是整個畫面的大圖，直接用原圖保留畫質。原圖都還在 圖片/圖片/。
 // 加新圖：原圖放進 圖片/圖片/ 的資料夾、更新上面的清單，再跑一次轉小圖（README 有寫）。
 window.SM_IMAGES.smallBase = '圖片/小圖/';
-window.SM_IMAGES.keepFull = p => p.startsWith('地圖/') || /CG/.test(p);
+// 林敘新版頭像原圖只有約 69 KB，直接使用原檔。
+window.SM_IMAGES.keepFull = p => p === window.SM_IMAGES.captain || p.startsWith('地圖/') || /CG/.test(p);
 // 把清單裡的路徑轉成網頁能用的網址（檔名有空白、括號也沒關係）
 window.SM_IMAGES.url = p => {
   if (!p) return '';
@@ -46,6 +47,7 @@ window.SM_IMAGES.url = p => {
 window.SM_IMAGES.toSmall = value => {
   let raw = String(value || ''); try { raw = decodeURIComponent(raw); } catch (e) { return value; }
   const I = window.SM_IMAGES;
+  if (/^圖片\/(?:圖片\/預設團\/林敘-頭像\.(?:png|jpeg)|小圖\/預設團\/林敘-頭像\.(?:png|jpeg)\.webp)$/.test(raw)) return I.url(I.captain);
   return raw.startsWith(I.base) && !I.keepFull(raw.slice(I.base.length)) ? I.url(raw.slice(I.base.length)) : value;
 };
 window.SM_IMAGES.restorePortrait = value => value === window.SM_IMAGES.url('男偶像/男偶像-6.jpeg') ||

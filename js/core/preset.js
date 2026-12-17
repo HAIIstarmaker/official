@@ -35,13 +35,19 @@
     return { ok: true, why: '條件符合：' + Object.entries(when).map(([k, v]) => `${(SWITCHES[k] || {}).label || k}＝${[].concat(v).map(x => fmtVal(k, x)).join('／')}`).join('、') };
   }
 
-  // 套上使用者在設定分頁的修改（開關、順序、內容）
-  // 位置標記（目前狀態、歷史回合、本回合輸入、世界書、記憶、User 設定）一定要放，不能關：關掉遊戲就壞了
+  // 單選由 story 決定。固定位置與自動載入的資料不接受預設頁覆寫。
   function resolveEntries(data, overrides) {
     const ov = overrides || {};
     return (data && data.entries ? data.entries : []).map(e => {
-      const o = ov[e.id] || {};
-      return { ...U.clone(e), name: o.name ?? e.name, role: o.role ?? e.role, enabled: e.marker ? true : (o.enabled ?? (e.enabled !== false)), locked: !!e.marker, order: o.order ?? e.order, content: o.content ?? e.content, edited: (o.content != null && o.content !== e.content) || (o.name != null && o.name !== e.name) || (o.role != null && o.role !== e.role) };
+      const policy = e.marker ? 'fixed' : e.policy || 'optional';
+      const choice = policy === 'choice' && Object.keys(e.when || {}).find(k => ['mode','interactionStyle','speed','emotion'].includes(k));
+      const readOnly = policy === 'fixed' || policy === 'auto';
+      const locked = readOnly || policy === 'required' || !!choice;
+      const o = readOnly ? {} : ov[e.id] || {};
+      return { ...U.clone(e), policy, choice, locked, readOnly,
+        enabled: locked || (o.enabled ?? (e.enabled !== false)),
+        name: o.name ?? e.name, role: o.role ?? e.role, order: e.pin ? e.order : o.order ?? e.order, content: o.content ?? e.content,
+        edited: ['content','name','role'].some(k => o[k] != null && o[k] !== e[k]) };
     }).sort((a, b) => a.order - b.order);
   }
 
@@ -99,6 +105,12 @@
     const fromPreset = resolveEntries(withoutRetiredPreset(data), overrides).filter(e => !BUILTIN_IDS.has(e.id));
     return fromPreset.concat(BUILTIN.map(e => ({ ...U.clone(e), enabled: true, edited: false, builtin: true }))).sort((a, b) => a.order - b.order);
   }
+  // 市場文化已移到世界書；敘事 AI 載入對應世界書條目時，由程式自動帶入 COT 思考提醒，不再於預設頁重複列出。
+  const MARKET_THINK = {
+    wb_market_korea: '- 市場：前後輩稱呼和敬語對不對？練習、舞台、粉絲文化有沒有寫進去？\n',
+    wb_market_china: '- 市場：稱謂符不符合身分和熟悉程度？影視、商務、綜藝、輿論的資源競爭有沒有寫進去？\n',
+    wb_market_japan: '- 市場：前後輩稱呼和敬語對不對？偶像成長和粉絲陪伴的感覺有沒有寫進去？\n'
+  };
   const STATE_TEXT = '【目前狀態】\n{{狀態}}\n【這一幕】{{日期}}，{{地點}}。在場成員：{{在場成員}}';
   // 這回合從地圖換了地點：要先收束上一幕再過場，不要硬切。
   const MOVE_TEXT = '【目前狀態】\n{{狀態}}\n【這一幕】{{日期}}，從「{{原地點}}」前往「{{地點}}」。抵達後在場成員：{{在場成員}}。（先自然收束「{{原地點}}」的上一幕對話或交代離場，再用簡短過場銜接抵達「{{地點}}」，再展開新場景，不要毫無過渡地硬切。）';
@@ -161,7 +173,8 @@
       const today = W && m.行程 ? `；今天行程：${W.actOf(state, n)}（在${W.locOf(state, n)}）` : '';
       const work = SM.State.checkWork(state, n, activity?.type);
       const workText = work.reason ? `；工作狀態：${work.reason}` : '';
-      lines.push(`${n}（${(m.定位 || []).join('、') || '無定位'}）體力 ${m.體力}／壓力 ${m.壓力}／好感 ${m.好感度}／人氣 ${m.人氣}；` + Object.entries(m.技能 || {}).map(([k, v]) => `${k}${v}`).join(' ') + today + workText + (m.關係 ? `；跟你的關係：${m.關係}` : '') + (m.心聲 ? `；心聲「${m.心聲}」` : ''));
+      const profile = [m.性別, m.年齡 && m.年齡 + ' 歲', (m.定位 || []).join('、') || '無定位'].filter(Boolean).join('、');
+      lines.push(`${n}（${profile}）體力 ${m.體力}／壓力 ${m.壓力}／好感 ${m.好感度}／人氣 ${m.人氣}；` + Object.entries(m.技能 || {}).map(([k, v]) => `${k}${v}`).join(' ') + today + workText + (m.關係 ? `；跟你的關係：${m.關係}` : '') + (m.心聲 ? `；心聲「${m.心聲}」` : ''));
     });
     return lines.join('\n');
   }
@@ -300,6 +313,10 @@
       if (!e.enabled) { trace.push({ id: e.id, name: e.name, included: false, why: '已在設定裡關閉' }); continue; }
       const cond = checkWhen(e.when, story);
       if (!cond.ok) { trace.push({ id: e.id, name: e.name, included: false, why: cond.why }); continue; }
+      if (e.worldbookId && wb.activated && !wb.activated.some(w => w.id === e.worldbookId)) {
+        trace.push({ id: e.id, name: e.name, included: false, why: '對應的世界書條目未載入' });
+        continue;
+      }
 
       if (!e.marker && typeof e.depth === 'number') {
         depthEntries.push(e);
@@ -309,7 +326,10 @@
       if (e.marker) {
         if (e.marker === 'worldbook_before' || e.marker === 'worldbook_after') {
           const list = e.marker === 'worldbook_before' ? wb.before : wb.after;
-          list.forEach(w => push(e.role || 'system', fillMacros(w.content, macros, m => warnings.push(`世界書「${w.name}」：${m}`)), `世界書：${w.name}`));
+          list.forEach(w => {
+            if (target === 'narrator' && MARKET_THINK[w.id]) vars['思考市場'] = MARKET_THINK[w.id];
+            push(e.role || 'system', fillMacros(w.content, macros, m => warnings.push(`世界書「${w.name}」：${m}`)), `世界書：${w.name}`);
+          });
           trace.push({ id: e.id, name: e.name, included: true, why: `插入 ${list.length} 條世界書` });
         } else if (e.marker === 'personaDescription') {
           if (target !== 'narrator') continue;
@@ -330,6 +350,7 @@
           });
           // 世界書的「指定深度」條目：從歷史最後往前數 depth 則插入
           (wb.depth || []).forEach(w => {
+            if (target === 'narrator' && MARKET_THINK[w.id]) vars['思考市場'] = MARKET_THINK[w.id];
             const at = Math.max(0, hist.length - (w.depth || 0));
             hist.splice(at, 0, { role: w.role || 'system', content: fillMacros(w.content, macros, m => warnings.push(`世界書「${w.name}」：${m}`)), from: `世界書@深度${w.depth}：${w.name}` });
           });
@@ -428,7 +449,33 @@
     const ids = new Set(clean.map(e => e.id));
     return { ...data, name: 'STAR MAKER 自訂預設（已停用舊第三方條目）', entries: [...clean, ...defaults.filter(e => !ids.has(e.id))] };
   }
-  function data() { return withoutRetiredPreset(U.store.get(CUSTOM_KEY, null) || window.STARMAKER_PRESET || { entries: [] }); }
+  // 匯入與舊存檔沿用自訂條目。缺少的資料位置只在讀取時補上，不改寫原檔。
+  function data() {
+    const base = window.STARMAKER_PRESET || { entries: [] };
+    const raw = U.store.get(CUSTOM_KEY, null);
+    if (!raw) return base;
+    const custom = withoutRetiredPreset(raw);
+    const byId = new Map(base.entries.map(e => [e.id, e]));
+    const entries = custom.entries.map(e => {
+      const def = byId.get(e.id);
+      if (!def || e.target !== def.target) return e;
+      const entry = { ...e, policy: def.policy, group: !e.group || e.group === '原創・敘事' ? def.group : e.group };
+      if (def.pin) { entry.pin = true; entry.order = def.order; }
+      if (def.worldbookId) {
+        const culture = window.STARMAKER_WORLDBOOK?.entries.find(w => w.id === def.worldbookId);
+        if (culture && entry.content === def.content + culture.content) entry.content = def.content;
+        entry.worldbookId = def.worldbookId;
+      }
+      return entry;
+    });
+    for (const def of base.entries) {
+      const missingSlot = def.marker && !entries.some(e => e.marker === def.marker && e.target !== 'judge');
+      const missingChoice = def.policy === 'choice' && entries.some(e => e.policy === 'choice' && Object.hasOwn(e.when || {}, Object.keys(def.when)[0]));
+      if (!(missingSlot || missingChoice || def.id === 'n_think_reset') || entries.some(e => e.id === def.id)) continue;
+      entries.push(U.clone(def));
+    }
+    return { ...custom, entries };
+  }
   function setCustom(obj) { const errs = validatePreset(obj); if (errs.length) { const e = new Error(errs.join('；')); e.list = errs; throw e; } U.store.set(CUSTOM_KEY, obj); }
   function clearCustom() { U.store.remove(CUSTOM_KEY); }
   function isCustom() { return !!U.store.get(CUSTOM_KEY, null); }
@@ -436,7 +483,7 @@
   function exportMerged() {
     const d = U.clone(data());
     const ov = SM.Settings.get('preset.overrides') || {};
-    d.entries = d.entries.map(e => { const o = ov[e.id] || {}; return { ...e, enabled: o.enabled ?? (e.enabled !== false), order: o.order ?? e.order, ...(o.content != null ? { content: o.content } : {}), ...(o.name != null ? { name: o.name } : {}), ...(o.role != null ? { role: o.role } : {}) }; });
+    d.entries = resolveEntries(d, ov).map(({ choice, locked, readOnly, edited, ...e }) => e);
     return d;
   }
   // 新增、刪除條目：先把目前的修改合進一份「自己的預設」（存在瀏覽器），再改那一份
@@ -457,7 +504,11 @@
     });
     return id;
   }
-  function removeEntry(id) { mutate(d => { d.entries = d.entries.filter(e => e.id !== id); }); }
+  function removeEntry(id) {
+    if (resolveEntries(data()).some(e => e.id === id && e.locked)) return false;
+    mutate(d => { d.entries = d.entries.filter(e => e.id !== id); });
+    return true;
+  }
 
   SM.Preset = { BUILTIN, entriesFor, data, setCustom, clearCustom, isCustom, validatePreset, exportMerged, mutate, addEntry, removeEntry, liveText, stripThinking, extractThinking, thinkingOpen, SWITCHES, checkWhen, resolveEntries, buildMacros, fillMacros, stateBrief, build, parseNarrator };
 })();

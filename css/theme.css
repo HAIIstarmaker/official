@@ -177,17 +177,56 @@ html.reduce-motion *,html.reduce-motion *::before,html.reduce-motion *::after{an
 .pgroup>.sec-body{gap:6px}
 .preset-edit{margin-top:6px;display:flex;flex-direction:column;gap:6px}
 .preset-edit textarea{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;min-height:9em}
-/* 預設條目：中間跳出的編輯視窗（毛玻璃） */
-.overlay.pe-modal{z-index:90}
-.pe-box{width:min(860px,94vw);height:min(86vh,900px);display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:14px;background:var(--sheet);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:var(--bw) solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.45);color:var(--fg)}
+/* 開局頁不載入 main.css，預設視窗須自行定位在設定抽屜上方。 */
+.overlay.pe-modal{
+  position:fixed;inset:0;z-index:90;display:grid;place-items:center;grid-template:minmax(0,1fr)/minmax(0,1fr);
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  background:rgba(6,5,20,.72);overflow:auto;overscroll-behavior:contain
+}
+.pe-box{width:min(860px,100%);height:min(86vh,900px);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:14px;background:var(--sheet);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:var(--bw) solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.45);color:var(--fg)}
 html[data-skin="c"] .pe-box{background:#fff;border:3px solid #111;box-shadow:6px 6px 0 #111;border-radius:0}
 .pe-head{display:flex;gap:8px;align-items:center}
 .pe-head .text-in{flex:1;min-width:0}.pe-head .select-in{max-width:9em}
 .pe-on{white-space:nowrap;display:flex;gap:4px;align-items:center}
-.pe-area{flex:1;min-height:0;resize:none;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.6}
+.pe-box .pe-area{flex:1;min-height:6em;resize:none}
+.pe-head strong,.pe-box .note{overflow-wrap:anywhere}
+.pe-head [data-pe-close]{flex:none;min-width:32px;min-height:32px}
 .pe-foot{flex-wrap:wrap}
 .drawer .name-btn{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .drawer .name-btn:hover{text-decoration:underline}
+.drawer [data-preset-list] .name-btn{white-space:normal;overflow-wrap:anywhere}
+.drawer [data-preset-list] .item.off{opacity:.78}
+.drawer [data-choice]{accent-color:var(--accent);cursor:pointer}
+.preset-meta{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;margin-bottom:6px}
+.preset-meta span{overflow-wrap:anywhere}
+.preset-meta span+span{margin-left:auto}
+.drawer [data-sec="preset"] .range{grid-template-columns:minmax(0,1fr) max-content}
+.drawer [data-sec="preset"] .range.num-range{grid-template-columns:minmax(0,1fr) min(7.5em,48%)}
+.drawer [data-sec="preset"] .range input{min-width:0;margin-inline:0}
+.pgroup>summary small,.pgroup .item-top>.badge{flex:none;white-space:nowrap}
+@media(max-width:640px){
+  .pe-box{padding:12px;line-height:1.5;height:100%;max-height:94dvh}
+  .pe-head:has([data-pe-name]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"name name close" "state role role";gap:6px 10px}
+  .pe-head [data-pe-name]{grid-area:name}
+  .pe-head [data-pe-close]{grid-area:close}
+  .pe-head .pe-on{grid-area:state}
+  .pe-head [data-pe-role]{grid-area:role;justify-self:end;width:auto;max-width:100%;padding:.35em .6em}
+  .pe-foot{gap:6px}
+  .pe-foot .btn{min-height:34px;flex:1 0 auto}
+  .drawer [data-sec="preset"]>.sec-body{padding-inline:9px}
+  .drawer .preset-tools{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  .drawer .preset-tools [data-preset-q]{grid-column:1/-1}
+  .preset-meta span+span{margin-left:0}
+  .drawer [data-sec="preset"]>summary,.pgroup>summary{position:relative;flex-wrap:wrap;padding:10px 26px 10px 10px;gap:2px 6px;line-height:1.5}
+  .drawer [data-sec="preset"]>summary::after,.pgroup>summary::after{position:absolute;right:9px}
+  .pgroup>summary{font-size:.9rem}
+  .pgroup>summary small{margin-left:auto}
+  .pgroup>.sec-body{padding:0 6px 6px}
+  .pgroup .item{padding:7px 8px;line-height:1.55}
+  .pgroup .item-top{gap:5px}
+  .pgroup .item-top .mini{min-width:26px;min-height:28px;padding:2px 4px}
+  .pgroup .item-top input{margin:0}
+}
 .item-top .lock{width:18px;text-align:center;font-size:13px;opacity:.75}
 .range.num-range{grid-template-columns:1fr 7.5em}
 .range .num-in{padding:4px 8px;text-align:right}

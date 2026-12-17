@@ -37,7 +37,7 @@
           ${portraitHtml(e)}
           <span class="name" title="${esc(e.name)}">${esc(e.name)}${e.edited ? ' <span class="badge warn">已修改</span>' : ''} <span class="badge">約 ${tok(e.content)} tokens</span></span>
           ${e.constant ? '' : '<button class="mini" type="button" data-wb-keys>關鍵字</button>'}</div>
-        <div class="why">${e.constant ? '藍燈：每回合都放' : `綠燈：${e.keys.length ? esc(e.keys.join('、')) : '（沒有關鍵字）'}`} · ${POS[e.position]}${e.position === 'depth' ? ` ${e.depth}` : ''}${e.route ? ` · 只在${[].concat(e.route).map(r => ROUTE[r] || esc(r)).join('、')}` : ''} · 順序 ${e.order} · ${String(e.content).length} 字</div>
+        <div class="why">${e.market ? `只在${esc(SM.Preset.SWITCHES.market.fmt(e.market))}載入 · ` : ''}${e.constant ? '藍燈：每回合都放' : `綠燈：${e.keys.length ? esc(e.keys.join('、')) : '（沒有關鍵字）'}`} · ${POS[e.position]}${e.position === 'depth' ? ` ${e.depth}` : ''}${e.route ? ` · 只在${[].concat(e.route).map(r => ROUTE[r] || esc(r)).join('、')}` : ''} · 順序 ${e.order} · ${String(e.content).length} 字</div>
         ${editingKeys === e.id ? `<div class="row-inline" style="margin-top:6px"><input class="text-in" data-wb-keys-in value="${esc(e.keys.join('、'))}" placeholder="用頓號或逗號分隔"><button class="btn btn-sm btn-primary" type="button" data-wb-keys-save>儲存</button></div>` : ''}
       </div>`).join('');
       let trial = '';
