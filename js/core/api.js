@@ -41,7 +41,7 @@
     SERVER:          { title: '服務端出錯', hint: '對方伺服器暫時有問題，稍後再試。', retry: true },
     BAD_RESPONSE:    { title: '回應格式看不懂', hint: '伺服器回了不是預期的格式。若是自訂服務，確認它真的是 OpenAI 相容。', retry: false },
     EMPTY_RESPONSE:  { title: 'AI 回了空白', hint: '請重新生成；若一直發生，換一個模型試試。', retry: true },
-    OUT_OF_TOKENS:   { title: 'AI 想太久，回覆長度用光了，正文沒寫出來', hint: '思考型模型（例如 Gemini）的思考也算在「回覆長度上限」裡，這次全被思考用掉了。到 ⚙ → AI 連線把「回覆長度上限」調高（建議 32000 以上）再按「再試一次」；或在 ⚙ → 預設（進階）關掉幾條 Ako 的 COT，讓它少想一點。', retry: false },
+    OUT_OF_TOKENS:   { title: 'AI 想太久，回覆長度用光了，正文沒寫出來', hint: '思考型模型（例如 Gemini）的思考也算在「回覆長度上限」裡，這次全被思考用掉了。到 ⚙ → AI 連線把「回覆長度上限」調高（建議 32000 以上）再按「再試一次」；或換一個不會想太久的模型。', retry: false },
     ABORTED:         { title: '已取消', hint: '', retry: false },
     APP:             { title: '網頁程式出錯', hint: '這是網頁本身的問題，不是你的操作。請把連線紀錄複製給開發者。', retry: false },
     UNKNOWN:         { title: '未知錯誤', hint: '請把錯誤紀錄複製給開發者。', retry: false }

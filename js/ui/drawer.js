@@ -273,6 +273,7 @@
       <div class="row"><div class="lab">情感濃度 <span class="note">沙盒模擬用，越高越容易發生意料之外的戀愛關係</span></div>${chipGroup('story.emotion', ['低', '中', '高'], { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' })}</div>
       <div class="row"><div class="lab">攻略難度 <span class="note">好感累積的快慢，團員和其他角色都適用</span></div>${chipGroup('story.affinityPace', ['細水長流', '自然升溫', '甜寵模式'])}</div>
       ${switchRow('story.romance', '旗下藝人攻略開關（情感濃度優先；關閉時旗下藝人不會對玩家產生戀愛感情）')}
+      ${switchRow('story.phoneCanon', '小手機影響正文劇情（關閉時，正文 AI 看不到小手機上的貼文、私訊和通話，正文不會接著手機上的事寫；手機上花的錢和送的禮照樣算）')}
       ${switchRow('story.typing', '打字效果')}
       <div class="row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)">
         <div class="row-inline" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">

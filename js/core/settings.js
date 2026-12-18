@@ -40,7 +40,8 @@
       emotion: '中',           // 低／中／高
       romance: true,           // 旗下藝人攻略開關（暫定預設：開）
       affinityPace: '自然升溫', // 攻略難度：細水長流／自然升溫／甜寵模式
-      typing: true             // 打字效果
+      typing: true,            // 打字效果
+      phoneCanon: true         // 小手機影響正文劇情：關掉時正文 AI 看不到小手機內容
     },
     memory: { recentTurns: 6, summaryEvery: 1, mergeL2: 12, mergeL3: 6, mergeL4: 3, knows: true },
     worldbook: { scanDepth: 2, budgetChars: 100000, version: 2, overrides: {} },

@@ -203,7 +203,7 @@
       lines.push(`公司：${c.名稱 ? `「${c.名稱}」；` : ''}資金 ${c.資金}；團體「${g.團名}」粉絲 ${g.粉絲}／人氣 ${g.人氣}／口碑 ${g.口碑}`);
     }
     // 小手機上最近的內容：正文當背景知道就好，不必主動提；玩家沒說，角色和世界也知道已經公開的事
-    if (!judge && SM.Phone?.digest && world) { const keywords = [...Object.keys(state.成員 || {}), ...(world.對手 || []).map(row => row[0]), ...(world.對手 || []).map(row => row[2]).filter(Boolean), ...(SM.World?.LOC ? Object.keys(SM.World.LOC) : [])];
+    if (!judge && SM.Phone?.digest && world && SM.Settings?.get('story.phoneCanon') !== false) { const keywords = [...Object.keys(state.成員 || {}), ...(world.對手 || []).map(row => row[0]), ...(world.對手 || []).map(row => row[2]).filter(Boolean), ...(SM.World?.LOC ? Object.keys(SM.World.LOC) : [])];
       const alts = SM.Phone.altNotes ? SM.Phone.altNotes(world) : [];
       if (alts.length) lines.push(`經紀人的社群小號：${alts.join('、')}。這是秘密：別人都不知道這是經紀人，劇情裡的人不會發現，除非玩家這次的行動或劇情讓人揭穿。`);
       const phone = SM.Phone.digest(world, query, keywords, sourceGame); if (phone) lines.push('小手機近況（背景資料：正文不必主動提起，但已公開的新聞、熱搜，大家都知道；私訊內容只有聊天雙方知道）：\n' + phone); }

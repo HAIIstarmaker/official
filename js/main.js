@@ -617,7 +617,7 @@
     try {
       renderAll();
       await finishBoundary(adv);
-      // 劇情裡交換了聯絡方式：直接加進手機好友，跟參考的小手機一樣提示一聲
+      // 劇情裡交換了聯絡方式：直接加進手機好友，並跳出「已添加 ○○ 為好友」的提示
       const added = (game().turns.find(t => t.id === id)?.addFriend || []).map(f => f.name).filter(n => friendsBefore && !friendsBefore.has(n) && SM.Phone.isContact(game(), n));
       if (added.length) toast(`已添加 ${added.join('、')} 為好友`);
       if (!endedGame()&&!opts.noEvent&&SM.Phone.recordTurn(id)&&!ctrl.signal.aborted&&!pendingMonth()) SM.Phone.sendProactive();
