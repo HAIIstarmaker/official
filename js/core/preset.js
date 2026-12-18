@@ -169,7 +169,7 @@
   // 移到廢稿的條目：玩家舊的自訂預設裡如果還有，也不送（原文在 廢稿/README.md）
   const MOVED_TO_DRAFTS = new Set(['sm_n_panel']);
   function entriesFor(data, overrides) {
-    const fromPreset = resolveEntries(withoutRetiredPreset(data), overrides).filter(e => !BUILTIN_IDS.has(e.id) && !MOVED_TO_DRAFTS.has(e.id));
+    const fromPreset = resolveEntries(data, overrides).filter(e => !BUILTIN_IDS.has(e.id) && !MOVED_TO_DRAFTS.has(e.id));
     return fromPreset.concat(BUILTIN.map(e => ({ ...U.clone(e), enabled: true, edited: false, builtin: true }))).sort((a, b) => a.order - b.order);
   }
   // 市場文化已移到世界書；敘事 AI 載入對應世界書條目時，由程式自動帶入 COT 思考提醒，不再於預設頁重複列出。
@@ -529,22 +529,12 @@
     });
     return errs;
   }
-  function withoutRetiredPreset(data) {
-    const entries = data?.entries || [];
-    const isRetired = e => String(e?.id || '').startsWith('ako_') || String(e?.group || '').startsWith('Ako・');
-    if (!entries.some(isRetired)) return data;
-    const defaults = window.STARMAKER_PRESET?.entries || [];
-    // 舊版範例情感條目不能蓋過新版正式條文；保留玩家自行新增的其他條目。
-    const clean = entries.filter(e => !isRetired(e) && !(String(e.id).startsWith('n_emotion_') && String(e.content).includes('【範例】')));
-    const ids = new Set(clean.map(e => e.id));
-    return { ...data, name: 'STAR MAKER 自訂預設（已停用舊第三方條目）', entries: [...clean, ...defaults.filter(e => !ids.has(e.id))] };
-  }
   // 匯入與舊存檔沿用自訂條目。缺少的資料位置只在讀取時補上，不改寫原檔。
   function data() {
     const base = window.STARMAKER_PRESET || { entries: [] };
     const raw = U.store.get(CUSTOM_KEY, null);
     if (!raw) return base;
-    const custom = withoutRetiredPreset(raw);
+    const custom = raw;
     const byId = new Map(base.entries.map(e => [e.id, e]));
     const entries = custom.entries.map(e => {
       const def = byId.get(e.id);
