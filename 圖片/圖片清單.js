@@ -1,4 +1,4 @@
-/* 圖片清單：照在「圖片/圖片」裡分好的資料夾。
+/* 圖片清單：照 Cicily 在「圖片/圖片」裡分好的資料夾。
    要加圖：把圖放進對應的資料夾，再更新下方的編號與副檔名。
    直接點兩下開網頁時，瀏覽器不能自己讀資料夾，所以要寫在這裡。 */
 const numberedPortraits = (folder, name, lastJpeg, total = lastJpeg) =>

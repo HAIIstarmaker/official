@@ -37,7 +37,18 @@
   }
   // 預設團條目：開局選哪一團就只送那一團的完整設定。
   // 沒選的預設團用對手版（otherTeam，綠燈）：排行榜上有這團、而且不是玩家帶的團才可以用。
-  const otherOK = (e, game) => !e.otherTeam || (e.otherTeam !== presetTeam(game?.setup) && (game?.world?.對手 || []).some(r => Array.isArray(r) && r[0] === { boy: 'Prism-Pulse（光稜節拍）', girl: 'Lumière（微光）' }[e.otherTeam]));
+  // 自己組的團有成員跟那一團的人同名（或名字裡包含）時也不送，免得別人的設定混到玩家的成員身上。
+  const OTHER_GROUPS = { boy: 'Prism-Pulse（光稜節拍）', girl: 'Lumière（微光）' };
+  function sameNameAsOwn(group, game) {
+    if (['boy', 'girl'].includes(presetTeam(game?.setup))) return false;
+    const own = Object.keys(game?.state?.成員 || {});
+    return (SM.World?.RIVAL_MEMBERS?.[group] || []).some(name => own.some(mine => mine.includes(name)));
+  }
+  function otherOK(e, game) {
+    if (!e.otherTeam) return true;
+    const group = OTHER_GROUPS[e.otherTeam];
+    return e.otherTeam !== presetTeam(game?.setup) && (game?.world?.對手 || []).some(r => Array.isArray(r) && r[0] === group) && !sameNameAsOwn(group, game);
+  }
   // 公司與團體：照本局排行榜列出每家公司旗下的團（玩家帶的團也列進去）
   function companyGroups(setup, world, state) {
     const AG = SM.World?.AGENCY || '盛景娛樂（GRANDVIEW）', own = state?.團體?.團名 || setup?.group?.name || '';
@@ -105,7 +116,7 @@
       const team = e.teamScope;
       if (e.market && e.market !== ctx.market) return skipped.push({ id: e.id, name: e.name, why: '不屬於這局的娛樂市場' });
       if (team && team !== ctx.team) return skipped.push({ id: e.id, name: e.name, why: '這局沒有選擇此預設團' });
-      if (e.otherTeam && !(ctx.otherTeams || []).includes(e.otherTeam)) return skipped.push({ id: e.id, name: e.name, why: '這局排行榜上沒有這個預設團，或它是玩家帶的團' });
+      if (e.otherTeam && !(ctx.otherTeams || []).includes(e.otherTeam)) return skipped.push({ id: e.id, name: e.name, why: '這局排行榜上沒有這個預設團、它是玩家帶的團，或玩家的成員跟它的人同名' });
       if (!routeMatch(e, route)) return skipped.push({ id: e.id, name: e.name, why: '不屬於這局的公司路線' });
       if (!e.enabled) return skipped.push({ id: e.id, name: e.name, why: '已關閉' });
       if (!String(e.content || '').trim()) return skipped.push({ id: e.id, name: e.name, why: '內容是空的' });
@@ -223,6 +234,14 @@
     for (const m of messages) { const t = String(m.content || ''); const cjk = (t.match(/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/g) || []).length; n += cjk + Math.ceil((t.length - cjk) / 4) + 4; }
     return n;
   }
+  // 自定義團：text 裡出現名字的成員，整理出個性和人設（兩樣都沒填就不列）
+  function customProfiles(state, text) {
+    const rows = Object.entries(state.成員 || {}).filter(([name]) => text.includes(name)).map(([name, m]) => {
+      const detail = [m.個性?.length ? '個性：' + m.個性.join('、') : '', m.人設 ? '人設：' + m.人設 : ''].filter(Boolean).join('；');
+      return detail && `${name}（${detail}）`;
+    }).filter(Boolean);
+    return rows.length ? '【成員設定】' + rows.join('、') : '';
+  }
   // 組一回合要送的 prompt（之後主畫面直接呼叫這個）
   SM.Prompt = {
     estimateTokens,
@@ -251,11 +270,14 @@
         });
         input += '\n【本局經紀人帶領的團體】' + kind + '「' + st0.團體.團名 + '」\n全團共 ' + names.length + ' 人：' + profiles.join('、');
       }
+      // 自定義團沒有角色條目：開場之後，在場或被提到的成員由程式補上個性和人設。預設團照舊用綠燈條目。
+      const profileText = !preset && !opening && st0 ? customProfiles(st0, target === 'judge' ? [input, currentNarrative, scene].filter(Boolean).join('\n') : full.scannedText) : '';
       const wb = preview ? withoutHidden(full) : full;
       const state=g?.state||SM.State.createInitialState(setup),world=g?.world||{};
       const summary=g?(SM.Memory?SM.Memory.contextText(g,{text:input}):g.summary):'';
-      const worldText=target==='judge'&&g?worldSetting(g,{preview,lights:true,relevantText:[input,currentNarrative,scene].filter(Boolean).join('\n')}):'';
-      const context={sourceGame:g,target,state,setup,world,worldText,summary,input,currentNarrative,worldbook:wb,moveFrom};
+      const worldText=target==='judge'&&g?[worldSetting(g,{preview,lights:true,relevantText:[input,currentNarrative,scene].filter(Boolean).join('\n')}),profileText].filter(Boolean).join('\n'):'';
+      const worldbook=target==='narrator'&&profileText?{...wb,before:[...wb.before,{id:'custom_profiles',name:'自定義成員設定',content:profileText,role:'system'}]}:wb;
+      const context={sourceGame:g,target,state,setup,world,worldText,summary,input,currentNarrative,worldbook,moveFrom};
       const buildWith = ts => SM.Preset.build({ ...context, turns: ts });
       let res = buildWith(turns), tokens = estimateTokens(res.messages);
       // 輸入上限（跟酒館的上下文長度一樣）：超過就從最舊的歷史回合拿掉，至少留最近一回合

@@ -303,6 +303,19 @@
     return body;
   }
 
+  // 寫正文（每種連線都一樣）：照酒館的轉法，開頭的 system 不動，後面的 system 改成 user。
+  // 不然 Claude、Gemini 會把思考步驟併到最前面的系統指示，離這回合輸入太遠，常常不照寫。
+  function toStory(messages) {
+    const lead = messages.findIndex(m => m.role !== 'system'), out = [];
+    messages.forEach((m, i) => {
+      const role = m.role === 'system' && lead >= 0 && i > lead ? 'user' : m.role, last = out[out.length - 1];
+      if (last && last.role === role) last.content += '\n\n' + m.content; else out.push({ role, content: m.content });
+    });
+    const last = out[out.length - 1];
+    if (last?.role === 'user' && /<thinking>/i.test(last.content)) last.content += '\n\n回覆的第一行必須是 <thinking>：把上面每一項的想法用繁體中文實際寫出來，寫完 </thinking> 再寫正文，不要只在內部想。';
+    return out;
+  }
+
   // 有些新模型不收 max_tokens 或 temperature；碰到時自動改參數重送一次，並記住這個模型的習慣
   const compat = {};
   function adaptParams(err, model) {
@@ -327,6 +340,10 @@
     const model = opts.model || c.model;
     const temperature = opts.temperature ?? (target === 'judge' || target === 'memory' ? c.judgeTemperature : c.temperature);
     const maxTokens = c.maxTokens; // 所有角色與子任務共用玩家設定
+    if (target === 'narrator') messages = toStory(messages);
+    // 服務另外送來的思考：多半是英文摘要，不拿來當「思考過程」，只看 AI 自己寫的 <thinking>。
+    // DeepSeek 送的是完整思考、又常不寫標籤，所以沒有 <thinking> 時才拿來用。
+    const ownThinking = (text, reasoning) => target !== 'narrator' || (/deepseek/i.test(model || '') && !/<thinking>/i.test(text)) ? reasoning : '';
     const t0 = performance.now();
     const action = opts.action || ROLE_LABEL[target];
     const stream = (typeof opts.onText === 'function'||opts.monthly===true) && c.stream !== false && !(compat[model] || {}).noStream;
@@ -334,7 +351,7 @@
     const lowThinking = body => { if (target !== 'narrator' && !(compat[model] || {}).noReasoning) body.reasoning_effort = 'low'; };
     const onceStream = async () => {
       let text = '', reasoning = '', finish = null, usage = null, errMsg = null;
-      const emit = () => { if (opts.signal?.aborted) return; try { opts.onText?.(text, reasoning); } catch (e) { /* 畫面出錯不影響連線 */ } };
+      const emit = () => { if (opts.signal?.aborted) return; try { opts.onText?.(text, ownThinking(text, reasoning)); } catch (e) { /* 畫面出錯不影響連線 */ } };
       let body, url;
       if (c.kind === 'anthropic') { url = c.baseUrl + '/messages'; body = { ...toAnthropic(messages, model, maxTokens, temperature), stream: true }; }
       else {
@@ -420,12 +437,13 @@
     try {
       checkConf(c, model || '');
       await auth(c, opts.signal);
-      const result = await withRetry(async () => {
+      const raw = await withRetry(async () => {
         try { return await once(); }
         catch (e) { if (opts.signal?.aborted) throw new ApiError('ABORTED'); if (adaptParams(e, model)) return await once(); throw e; }
       }, opts.retries ?? (target === 'narrator'||opts.monthly ? 0 : c.retries), opts.signal, opts.onRetry);
+      const result = { ...raw, reasoning: ownThinking(raw.text, raw.reasoning) };
       const ms = Math.round(performance.now() - t0);
-      Log.add({ ok: true, action, provider: logProv(c), model, ms, detail: `${result.text.length} 字，結束原因 ${result.finish}${result.truncated ? '（被長度上限截斷）' : ''}${result.streamed ? '，串流' : ''}，${result.reasoning ? `模型另外送了思考 ${result.reasoning.length} 字` : '模型沒有另外送思考'}，正文裡${/<(thinking|think)>/i.test(result.text) ? '有' : '沒有'} <thinking>` });
+      Log.add({ ok: true, action, provider: logProv(c), model, ms, detail: `${result.text.length} 字，結束原因 ${result.finish}${result.truncated ? '（被長度上限截斷）' : ''}${result.streamed ? '，串流' : ''}，${raw.reasoning ? `模型另外送了思考 ${raw.reasoning.length} 字${result.reasoning ? '' : '（不顯示）'}` : '模型沒有另外送思考'}，正文裡${/<(thinking|think)>/i.test(result.text) ? '有' : '沒有'} <thinking>` });
       return { ...result, ms, model };
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError('UNKNOWN', e.message);

@@ -94,6 +94,7 @@
 [data-phone-icon="live"] .phone-app-icon{background:linear-gradient(#ff5d7e,#d81b55)}
 [data-phone-icon="shop"] .phone-app-icon{background:linear-gradient(#ffb04a,#f0730f)}
 [data-phone-icon="wallet"] .phone-app-icon{background:linear-gradient(#3b4260,#12162a)}
+[data-phone-icon="bank"] .phone-app-icon{background:linear-gradient(#3aa88a,#12604f)}
 [data-phone-icon="calendar"] .phone-app-icon{background:#fff;color:#e5352b}
 [data-phone-icon="photos"] .phone-app-icon{background:linear-gradient(135deg,#ffcf57,#ff7aa8 50%,#5f9dff)}
 [data-phone-icon="member"] .phone-app-icon{background:linear-gradient(#4fd0bd,#158f93)}

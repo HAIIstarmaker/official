@@ -115,8 +115,13 @@
     const s = st();
     $('#date').textContent = W.timeText(s);
     $('#cash').textContent = (s.公司.資金 < 0 ? '-$' : '$') + fmt(Math.abs(s.公司.資金));
+    const debt = SM.Bank.company(game().world, s);
+    $('#debt-chip').hidden = !debt;
+    $('#debt').textContent = debt ? '$' + fmt(debt.負債) : '';
+    $('#debt-next').textContent = !debt || s.世界.已結束 ? '' : debt.負債 ? debt.下次還款 ? '月底還 $' + fmt(debt.下次還款) : '下個月底開始還' : '已還清';
     $('#personal-cash').textContent = '$' + fmt(SM.Phone.walletBalance(game().world));
-    $('#speed').value = S.get('story.speed'); $('#mode').value = S.get('story.mode');
+    $('#speed').value = S.get('story.speed');
+    $('#mode-custom').hidden = !S.modeAdjusted(); $('#mode').value = S.modeAdjusted() ? '自訂' : S.get('story.mode'); // 調過細項就顯示「自訂」
   }
   function renderSide() {
     const g = game(), s = g.state, mgr = (g.setup || {}).manager || {};
@@ -241,7 +246,7 @@
         const title = place.rooms
           ? `<button type="button" class="map-place" data-map-open="${esc(place.name)}">${tag}${esc(place.name)} ›</button>`
           : `<button type="button" class="map-place${picked(place.name) ? ' picked' : ''}" data-loc="${esc(place.name)}" aria-label="前往${esc(place.label)}">${tag}${esc(place.label)}</button>`;
-        const acts = (place.shop ? [`<button type="button" data-map-open="${esc(place.name)}">買禮物</button>`] : [])
+        const acts = (place.shop || place.bank ? [`<button type="button" data-map-open="${esc(place.name)}">${place.bank ? '借款／還款' : '買禮物'}</button>`] : [])
           .concat((place.actions || []).map(act => `<button type="button" data-loc-act="${esc(place.name)}" data-act-name="${esc(act)}" aria-pressed="${picked(place.name) && pendingMove.act === act}">${esc(act)}</button>`));
         return `<div class="map-row${here ? ' here' : ''}"><div class="map-row-top">${title}${faces(at(places))}</div>${acts.length ? `<div class="map-acts">${acts.join('')}</div>` : ''}</div>`;
       };
@@ -249,7 +254,7 @@
         const owned = SM.Phone.read(game().world).purchases || [];
         return `<p class="map-funds">公司資金 $${fmt(s.公司.資金)}</p>` + SM.Phone.gifts.map(gift => `<div class="map-row"><div class="map-row-top"><b>${esc(gift.name)}</b><button type="button" class="map-buy" data-map-buy="${esc(gift.id)}" aria-label="購買${esc(gift.name)}" ${s.世界.已結束 || s.公司.資金 < gift.price ? 'disabled' : ''}>$${fmt(gift.price)} 購買</button></div><small>持有 ${owned.filter(item => item.gift === gift.id && !item.delivery).length} 件，可從小手機送給團員</small></div>`).join('');
       };
-      html += `<div class="map-panel"><div class="map-head"><button type="button" data-map-back aria-label="返回${esc(inside ? zone.name : '城市地圖')}">‹ 返回</button><b>${esc(inside?.shop ? '買禮物' : inside ? inside.name : zone.name)}</b></div><div class="map-list">${inside?.shop ? gifts() : (inside ? inside.rooms : zone.places).map(row).join('')}</div></div>`;
+      html += `<div class="map-panel"><div class="map-head"><button type="button" data-map-back aria-label="返回${esc(inside ? zone.name : '城市地圖')}">‹ 返回</button><b>${esc(inside?.shop ? '買禮物' : inside ? inside.name : zone.name)}</b></div><div class="map-list">${inside?.shop ? gifts() : inside?.bank ? SM.BankUI.html(game()) : (inside ? inside.rooms : zone.places).map(row).join('')}</div></div>`;
     }
     if (html === mapHtml) { syncConflictControls(); return; } // 沒變就不重畫，保留捲動位置和焦點
     const top = $('#map .map-list')?.scrollTop || 0, level = mapView.zone + '/' + mapView.place;
@@ -437,6 +442,9 @@
     let id = null;
     try {
     renderLog();
+    // 兩次正文中間小手機裡的角色互動：送出這回合時整理一次（失敗不擋正文）
+    if (!request && !eventReq && S.get('story.phoneCanon') !== false) await SM.Memory.recordPhone({ signal: ctrl.signal }).catch(e => { if (e?.code !== 'ABORTED') toast('小手機關係整理失敗：' + (e.title || e.message)); });
+    if (ctrl.signal.aborted) { if (!opts.hideInput) $('#sayinput').value = input; toast('已停止生成'); return; }
     id = G.startTurn(input);
     // 換地點前先記下原本在哪，讓正文先收尾上一幕再過場。
     const before = st().世界.目前地點;
@@ -685,7 +693,7 @@
       : '偶像部主管簡短介紹並交代工作內容與薪資待遇，認識團員。';
     runTurn(`（開場：請寫出遊戲的第一幕。${scene}${context}）`, { hideInput: true, noAdvance: true, noEvent: true, opening: true });
   }
-  // 點地圖：只把「前往某地」放進輸入框，等玩家按送出才移動、才生成（12/10）
+  // 點地圖：只把「前往某地」放進輸入框，等玩家按送出才移動、才生成（12/10 Cicily）
   function goTo(loc, act = '') {
     if (busy || rejectEnded() || !Object.hasOwn(W.LOC, loc)) return;
     const box = $('#sayinput'), label = W.placeLabel(game().setup, loc);
@@ -736,7 +744,7 @@
       if(!plans.length){if(!fromBoundary)toast('目前沒有待安排的節目');return;}
       const g=game(), candidates=W.showCandidates(g.state,g.world);
       const res=await mainChat([
-        {role:'system',content:'你是架空娛樂圈綜藝製作人。依各節目特色、候選人的綜藝能力、人氣、口碑與已記錄表現，選常駐及飛行嘉賓；可以沒有玩家團入選、只選部分或選全團。已確定的季內 cast 不得更改，不選 excluded，guest 不與 cast 重疊，每期至少一位 guest。候選 ID 包含團體與個別成員，整團入選不得再選其個別成員；團體數值不是個人能力，未有個人紀錄時依角色定位及背景評估，不捏造數值。每集生成新任務。只回 JSON {"episodes":[{"episodeId":"原 ID","cast":["候選 ID"],"guests":["候選 ID"],"task":"本集玩法","slot":"上午/下午/晚上","pay":整數10000至500000,"grade":"S/A/B/C/D"}]}。已確定常駐時原樣回傳。報價沿用一般通告，不決定尾款。'},
+        {role:'system',content:'你是架空娛樂圈綜藝製作人。依各節目特色、候選人的綜藝能力、人氣、口碑與已記錄表現，選常駐及飛行嘉賓；可以沒有玩家團入選、只選部分或選全團。已確定的季內 cast 不得更改，原樣回傳，不選 excluded，guest 不與 cast 重疊，每期至少一位 guest。候選 ID 包含團體與個別成員，整團入選不得再選其個別成員；團體數值不是個人能力，未有個人紀錄時依角色定位及背景評估，不捏造數值。每集生成新任務。只回 JSON {"episodes":[{"episodeId":"原 ID","cast":["候選 ID"],"guests":["候選 ID"],"task":"本集玩法","slot":"上午/下午/晚上","pay":整數10000至500000,"grade":"S/A/B/C/D"}]}。不決定尾款。'},
         {role:'user',content:JSON.stringify({plans,candidates,world:SM.Worldbook.worldSetting(g,{publicOnly:true})})}
       ],{target:'judge',...(ctrl?{signal:ctrl.signal}:{})});
       const raw=SM.State.extractJson(res.text), reply=raw&&JSON.parse(raw);
@@ -783,6 +791,7 @@
     const awards = yr?.awards?.length ? '<div><b>年度頒獎</b><ul class="award-list">'+yr.awards.map(a=>'<li class="'+(a.won?'won':'')+'">'+esc(a.title)+'：'+esc(a.winner)+(a.won?' 🏆':'')+'</li>').join('')+'</ul>'+
       '<div class="legend">'+esc(yr.works || '')+'</div><div class="legend">缺少評選紀錄：'+esc((yr.skipped||[]).join('、')||'無')+'</div><button class="mbtn ghost" data-ending-replay type="button">重看頒獎典禮</button></div>' : '';
     const ending=yr?.ending?'<h3>'+esc(yr.ending.title)+'</h3><div class="legend">'+(yr.formal?'年度排名：'+esc(W.rankText(yr.rank)):'提前破產，未舉行年度頒獎')+'</div>'+
+      (reports.at(-1)?.loan?.扣款後<0?'<p class="legend">'+loanText(reports.at(-1).loan)+'</p>':'')+
       (yr.ending.text?'<div style="white-space:pre-wrap">'+esc(yr.ending.text)+'</div>':'<p>結局類型已確定，AI 故事尚未生成。</p><button class="mbtn" data-ending-generate type="button">生成結局故事</button>'):'';
     return '<'+h+(h==='h2'?' id="rp-title"':'')+'>年度結算</'+h+'><div class="legend">本局'+(endedGame()?'已結束':'還沒結束')+'。'+(yr?.calendar?'這一年用的是'+esc(yr.calendar)+'。':'')+'</div>'+awards+ending+
       '<div>團體：'+esc(s.團體.團名)+'　粉絲：'+fmt(s.團體.粉絲)+'　人氣：'+esc(s.團體.人氣)+'　口碑：'+esc(s.團體.口碑)+'　公司資金：$'+fmt(s.公司.資金)+'</div>'+
@@ -935,7 +944,8 @@
       G.mutate((s,w)=>{
         r=W.monthEnd(s,w,month,yEnded);
         if(r&&Array.isArray(r.ev)&&r.m===month){
-          W.initMonthWork(r,{final:!!boundary.gameEnded||s.世界.已結束===true,aiGigs:S.get('compare.gigSource')==='ai',memory:!!+S.get('memory.summaryEvery')});
+          const broke=s.公司.資金<0; // 還款後破產：不等 AI 寫月報，直接進結局
+          W.initMonthWork(r,{final:broke||!!boundary.gameEnded||s.世界.已結束===true,aiGigs:S.get('compare.gigSource')==='ai',memory:!broke&&!!+S.get('memory.summaryEvery')});
           r.adv=W.fallbackAdvice(r);r.advBy='程式';created=true;
         }
       },'month-settlement');
@@ -1030,7 +1040,7 @@
             if(!wanted.length)continue;
             const evidence = wanted.map(name => ({ ...W.rivalEvidence(news, name), 上個月的炎上: W.lastTrouble(w0, name, yEnded, month), 網友反應: SM.Phone.publicReaction(w0, name, yEnded, month) }));
             const res=await mainChat([
-              {role:'system',content:'你是偶像產業數據分析師，只根據給定團體數值、本月回歸和公開消息決定增減；業內消息（未公開）只供理解背景，業內消息不計分，不得據此調整粉絲、人氣或口碑，不得在理由中透露。消息總數包含未公開消息，不得用來衡量聲量。每個指定團體恰好一筆，公開消息總數為零時按無公開消息小幅變動。消息前面括號是外界反應：好、普通、小炎上、中炎上、大炎上，後續跟原本那件事算同一件。上個月的炎上已經扣過分，不重複扣；但風波可能還沒過，這個月的好消息或日常消息效果會不會打折、要不要繼續掉，由你依炎上程度和網友反應判斷。網友反應是這個月提到那一團的熱門貼文和回覆，只用來看大家買不買單，不是新事件；同一則可能也提到別團，只看跟那一團有關的部分；空的就照消息判斷。只回JSON {"rivals":[{"group":"團名","fans":整數增減,"popularity":整數增減,"reputation":整數增減,"reason":"不超過40字"}]}。粉絲最多±30%，人氣口碑最多±10。不需要長篇推理。'},
+              {role:'system',content:'你是偶像產業數據分析師，只根據給定團體數值、本月回歸和公開消息決定增減；業內消息（未公開）只供理解背景，業內消息不計分，不得據此調整粉絲、人氣或口碑，不得在理由中透露。每個指定團體恰好一筆，公開消息總數為零時按無公開消息小幅變動。消息前面括號是外界反應：好、普通、小炎上、中炎上、大炎上，後續跟原本那件事算同一件。上個月的炎上已經扣過分，不重複扣；但風波可能還沒過，這個月的好消息或日常消息效果會不會打折、要不要繼續掉，由你依炎上程度和網友反應判斷。網友反應是這個月提到那一團的熱門貼文和回覆，只用來看大家買不買單，不是新事件；同一則可能也提到別團，只看跟那一團有關的部分；空的就照消息判斷。只回JSON {"rivals":[{"group":"團名","fans":整數增減,"popularity":整數增減,"reputation":整數增減,"reason":"不超過40字"}]}。粉絲最多±30%，人氣口碑最多±10。不需要長篇推理。'},
               {role:'user',content:JSON.stringify({月份:W.ymText(yEnded,month),團體:batch.filter(row=>wanted.includes(row[0])).map(([name,fans,company,popularity,reputation])=>({團名:name,公司:company,粉絲:fans,人氣:popularity,口碑:reputation,本月回歸:(r.nowBack||[]).includes(name)})),消息:evidence})}
             ],{target:'judge',monthly:true,action:'月底：對手團 '+(i+1)+'–'+Math.min(i+4,teams.length)});
             const raw=SM.State.extractJson(res.text),data=raw?JSON.parse(raw):null;
@@ -1119,6 +1129,10 @@
       if(done&&!turnCtrl?.signal.aborted&&endedGame())await finishBoundary({ok:true,gameEnded:true});
     }finally{lock(false);renderAll();}
   }
+  const loanText = l => `本月還款 · $${fmt(l.合計)}（本金 $${fmt(l.本金)} ＋ 利息 $${fmt(l.利息)}）<br>` + (l.扣款後 < 0 ? `公司資金只剩 $${fmt(l.扣款前)}，還不出來，公司破產` : l.剩餘 ? `公司負債還剩 $${fmt(l.剩餘)}` : '公司負債已還清');
+  const privateLoanText = l => l.欠繳
+    ? `私人還款 · 應還 $${fmt(l.應還)}，存款不夠，連續 ${l.連續} 個月沒繳清<br>${l.已還 ? `先扣薪水或分紅 $${fmt(l.已還)}；` : ''}逾期加罰後欠 $${fmt(l.欠繳)}，銀行傳來催繳通知${l.口碑 ? `<br>討債的找上公司、被媒體爆出來，口碑 ${l.口碑}` : ''}`
+    : `私人還款 · 已扣 $${fmt(l.已還)}<br>${l.剩餘 ? `私人負債還剩 $${fmt(l.剩餘)}` : '私人負債已還清'}`;
   function reportHTML(r, h) {
     const sign = v => num(v) > 0 ? '+' + fmt(v) : fmt(v);
     return `<${h} ${h === 'h2' ? 'id="rp-title"' : ''}>${W.ymText(r.y || 1, r.m)} 月報</${h}>
@@ -1127,6 +1141,8 @@
       <div><span class="label">粉絲</span><b>${fmt(r.fans)}</b><span class="${r.fd >= 0 ? 'up' : 'down'}">${sign(r.fd)}</span></div>
       <div><span class="label">本月收入</span><b>$${Math.round(num(r.inc) / 1000)}K</b></div>
       <div><span class="label">口碑</span><b>${num(r.rep)}</b><span class="${r.repd >= 0 ? 'up' : 'down'}">${sign(r.repd)}</span></div></div>
+    ${r.loan ? `<p class="legend">${loanText(r.loan)}</p>` : ''}
+    ${r.privateLoan ? `<p class="legend">${privateLoanText(r.privateLoan)}</p>` : ''}
     ${r.personalPay ? `<p class="legend">${r.personalPay.kind === 'dividend' ? '老闆分紅' : '經紀人薪資'} · ${r.personalPay.amount ? '私人帳戶入帳 $' + fmt(r.personalPay.amount) : '本月未分紅'}<br>${esc(W.payDetail(r.personalPay))}</p>` : ''}
     ${Array.isArray(r.comeback) ? `<div><h3>下個月回歸</h3><p class="legend" style="margin:6px 0 0">${r.comeback.length ? esc(r.comeback.join('、')) : '下個月沒有團體回歸'}</p></div>` : ''}
     ${Array.isArray(r.rivals) ? `<div><h3>其他團這個月</h3><ul style="line-height:1.8;margin:6px 0 0;padding-left:18px">${r.rivals.map(x => `<li>${esc(x.團)}：粉絲 ${sign(x.粉絲)}、人氣 ${sign(x.人氣)}、口碑 ${sign(x.口碑)}${x.原因 ? `（${esc(x.原因)}）` : ''}</li>`).join('') || '<li>沒有變化</li>'}</ul></div>`
@@ -1463,7 +1479,7 @@
     try {
       const res = await mainChat([
         { role: 'system', content: `你是娛樂圈的通告企劃。依團體資料產生 4 個本月可以接的通告。只輸出 JSON 陣列：[{"n":"通告名稱","type":"綜藝/代言/商演/音樂/電視劇/音樂劇/電影","g":"S/A/B/C/D 其中一個","pay":酬勞整數,"fit":"適合的定位，只能從 ${fits.join('/')} 挑一個，照抄不改字","week":本月第幾週（1～${W.WEEKS_PER_MONTH}）,"weekday":"${W.DAYS.join('/')} 其中一個","slot":"${W.SLOTS.join('/')} 其中一個"}]。每項另填 partner（穩定合作方名稱）、announced（已官宣布林）、private（私密布林）、strict（嚴苛布林）、requiredMembers（合約指定成員，零或一位）。依已有合作方好感度決定是否發出邀約；不要邀請仍被封殺的指定成員。日期要在今天（${W.timeText(s)}）之後。合作方要寫公司或單位名稱時，只能用：${[...new Set([...game().world.對手.map(row => row[2]).filter(Boolean), ...W.OUTSIDERS])].join('、')}。` },
-        { role: 'user', content: JSON.stringify({ 世界設定: prepareOnly?'依當前團體數據與指定合作方產生通告':SM.Worldbook.worldSetting(game(), { publicOnly: true }), 劇情近況: prepareOnly?SM.Memory.operationsText(game(),null,true):SM.Worldbook.storyRecent(game(),true), 團名: s.團體.團名, 定位: s.團體.定位, 粉絲: s.團體.粉絲, 人氣: s.團體.人氣, 口碑: s.團體.口碑, 合作方紀錄: prepareOnly?Object.entries(game().world.合作方關係||{}).map(([id,v])=>({id,favor:v.favor,blacklist:Object.fromEntries(Object.entries(v.blacklist||{}).filter(([n,x])=>x.year===W.dateOf(s).year&&x.day>W.dateOf(s).day)),discount:v.discount})).filter(x=>Object.keys(x.blacklist).length||Object.keys(x.discount||{}).length||x.favor!==50).slice(-30):game().world.合作方關係||{}, 成員定位: Object.fromEntries(Object.entries(s.成員).map(([n, m]) => [n, m.定位])) }) }
+        { role: 'user', content: JSON.stringify({ ...(prepareOnly?{}:{世界設定:SM.Worldbook.worldSetting(game(), { publicOnly: true })}), 劇情近況: prepareOnly?SM.Memory.operationsText(game(),null,true):SM.Worldbook.storyRecent(game(),true), 團名: s.團體.團名, 定位: s.團體.定位, 粉絲: s.團體.粉絲, 人氣: s.團體.人氣, 口碑: s.團體.口碑, 合作方紀錄: prepareOnly?Object.entries(game().world.合作方關係||{}).map(([id,v])=>({id,favor:v.favor,blacklist:Object.fromEntries(Object.entries(v.blacklist||{}).filter(([n,x])=>x.year===W.dateOf(s).year&&x.day>W.dateOf(s).day)),discount:v.discount})).filter(x=>Object.keys(x.blacklist).length||Object.keys(x.discount||{}).length||x.favor!==50).slice(-30):game().world.合作方關係||{}, 成員定位: Object.fromEntries(Object.entries(s.成員).map(([n, m]) => [n, m.定位])) }) }
       ], { target: 'judge', monthly:prepareOnly, action:prepareOnly?'月底：新通告':'生成通告' });
       const raw = res.text.match(/\[[\s\S]*\]/);
       const list = raw ? JSON.parse(raw[0]) : null;
@@ -1536,6 +1552,7 @@
   // ---------- 事件 ----------
   G.onChange(({ type }) => {
     if (['new','load','rollback','branch','turn'].includes(type)) monthRedo = null;
+    if (type === 'bank') { renderTop(); renderMap(); }
     if (type === 'phone') {renderTop();if(endedGame()&&!busy&&!pendingMonth()){renderAll();showAnnual();}}
   });
   const managerDialog = $('#manager-settings');
@@ -1602,6 +1619,16 @@
     }
     if (hit('loc-act')) return goTo(hit('loc-act').dataset.locAct, hit('loc-act').dataset.actName);
     if (hit('loc')) goTo(hit('loc').dataset.loc);
+  });
+  $('#map').addEventListener('submit', e => {
+    const form = e.target.closest('[data-bank-form]');
+    if (!form) return;
+    e.preventDefault();
+    if (busy || pendingMonth()) return;
+    const place = mapView.place, result = SM.BankUI.submit(form);
+    if (!result) return;
+    toast(result.text);
+    if (result.ok) goTo(place, result.act);
   });
   $('#memlist').addEventListener('click', e => { const m = e.target.closest('[data-focus]'); if (m) pickFocus(m.dataset.focus); });
   $('#alsohere').addEventListener('click', e => { const m = e.target.closest('[data-focus]'); if (m) pickFocus(m.dataset.focus); });
@@ -1671,7 +1698,11 @@
 
   $('#openfull').onclick = () => { $('#setpop').hidden = true; SM.UI.openDrawer(); };
   $('#speed').onchange = () => { S.set('story.speed', $('#speed').value); toast('推進速度：' + $('#speed').selectedOptions[0].text); };
-  $('#mode').onchange = () => { S.set('story.mode', $('#mode').value); toast($('#mode').value === 'RP' ? 'RP 模式：第二人稱、以互動為主' : '小說模式：第三人稱、描寫較多'); };
+  $('#mode').onchange = () => {
+    if ($('#mode').value === '自訂') return;
+    S.set('story.mode', $('#mode').value); $('#mode-custom').hidden = true; // 切換模式會把人稱、視角、轉述、搶話換回那組預設
+    toast($('#mode').value === 'RP' ? 'RP 模式：第二人稱、限制視角、不轉述、不搶話' : '小說模式：第三人稱、全知視角、轉述、半搶話');
+  };
   // 測試用：把時間撥到某個月的最後一天晚上（正式月曆跳到月底那天；舊的 4 週月曆跳到第 4 週週日）
   function jumpTo(s, month) {
     const w = s.世界, months = Array.isArray(w.月日配置) && w.月日配置.length === 12 ? w.月日配置 : null;
@@ -1723,7 +1754,7 @@
   }
   if(!endedGame()&&SM.Contracts.pendingCrises(st(),game().world).length&&!pendingMonth())G.mutate((s,w)=>{SM.Contracts.markMissed(s,w);const r=SM.Contracts.settleExpired(s,w);if(!r.ok)toast(r.error);});
   // 若上一局已跨月卻在正式月報提交前關閉，先補正式結算，不自動發出 AI 請求。
-  {const d=st().世界.最近結束月份;if(d&&!game().world.月報.some(r=>r.y===d.year&&r.m===d.month))G.mutate((s,w)=>{const r=W.monthEnd(s,w,d.month,d.year);if(r&&Array.isArray(r.ev)){W.initMonthWork(r,{final:s.世界.已結束===true,aiGigs:S.get('compare.gigSource')==='ai',memory:!!+S.get('memory.summaryEvery')});r.adv=W.fallbackAdvice(r);r.advBy='程式';}},'month-recover');}
+  {const d=st().世界.最近結束月份;if(d&&!game().world.月報.some(r=>r.y===d.year&&r.m===d.month))G.mutate((s,w)=>{const r=W.monthEnd(s,w,d.month,d.year);if(r&&Array.isArray(r.ev)){W.initMonthWork(r,{final:s.公司.資金<0||s.世界.已結束===true,aiGigs:S.get('compare.gigSource')==='ai',memory:s.公司.資金>=0&&!!+S.get('memory.summaryEvery')});r.adv=W.fallbackAdvice(r);r.advBy='程式';}},'month-recover');}
   const pending = pendingReport();
   const opening = !pending && !endedGame() && !G.turnCount();
   if (opening) {

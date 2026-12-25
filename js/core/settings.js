@@ -14,6 +14,17 @@
   const KEY_APIKEY_OLD = 'starmaker.apikey.v1'; // 舊版只有一組金鑰
 
   const ROLES = ['judge', 'memory', 'phone'];
+  // 敘事模式＝一組預設值；切換模式就把這四項換成那組
+  const NARRATION = {
+    person: ['user第一人稱', 'user第二人稱', '第三人稱', 'char第一人稱＋user第二人稱', 'char第一人稱＋user第三人稱'],
+    pov: ['限制視角', 'char視角', '全知視角'],
+    retell: ['不轉述', '半轉述', '轉述'],
+    speakFor: ['不搶話', '半搶話', '搶話']
+  };
+  const MODE_PRESETS = {
+    RP: { person: 'user第二人稱', pov: '限制視角', retell: '不轉述', speakFor: '不搶話' },
+    小說: { person: '第三人稱', pov: '全知視角', retell: '轉述', speakFor: '半搶話' }
+  };
   const newProfile = (id, name) => ({ id, name, provider: 'openai', baseUrl: '', models: [], defaultModel: '', connectedAt: '' });
   const modelOf = p => p.defaultModel || p.models[0] || '';
 
@@ -35,13 +46,17 @@
     },
     story: {
       interactionStyle: '溫馨治癒風',
-      mode: 'RP',              // RP／小說
+      mode: 'RP',              // RP／小說：選了就套用下面四項的預設值（MODE_PRESETS），之後可以各自調
+      person: 'user第二人稱',  // 五種人稱，見 NARRATION.person；視角管鏡頭跟著誰，人稱只管怎麼稱呼
+      pov: '限制視角',         // 限制視角／char視角／全知視角（敘事鏡頭跟著誰）
+      retell: '不轉述',        // 不轉述／半轉述／轉述（玩家輸入要不要寫進正文）
+      speakFor: '不搶話',      // 不搶話／半搶話／搶話（AI 能替 user 寫多少）
       speed: '標準',           // 細膩／標準／快速
       emotion: '中',           // 低／中／高
       romance: true,           // 旗下藝人攻略開關（暫定預設：開）
       affinityPace: '自然升溫', // 攻略難度：細水長流／自然升溫／甜寵模式
       typing: true,            // 打字效果
-      phoneCanon: true         // 小手機影響正文劇情：關掉時正文 AI 看不到小手機內容
+      phoneCanon: true         // 小手機影響正文劇情：關掉時正文 AI 看不到小手機內容，記憶也不從小手機整理關係
     },
     memory: { recentTurns: 6, summaryEvery: 1, mergeL2: 12, mergeL3: 6, mergeL4: 3, knows: true },
     worldbook: { scanDepth: 2, budgetChars: 100000, version: 2, overrides: {} },
@@ -83,6 +98,14 @@
     // 攻略難度：早期本機測試版的兩個選項換成新名稱，認不得的值回到預設
     s.story.affinityPace = ({ 慢熱拉扯: '細水長流', 標準甜文: '自然升溫' })[s.story.affinityPace] || s.story.affinityPace;
     if (!['細水長流', '自然升溫', '甜寵模式'].includes(s.story.affinityPace)) s.story.affinityPace = DEFAULTS.story.affinityPace;
+    // 敘事細項：舊設定只有 mode，照 mode 補上那組預設值；認不得的值也回到那組
+    if (!MODE_PRESETS[s.story.mode]) s.story.mode = DEFAULTS.story.mode;
+    const hadNarration = U.isObj(obj?.story) && Object.keys(NARRATION).some(k => k in obj.story);
+    // 12/24 人稱從三種改成五種：舊的第一、第二人稱對應到 user 第一、第二人稱
+    s.story.person = ({ 第一人稱: 'user第一人稱', 第二人稱: 'user第二人稱' })[s.story.person] || s.story.person;
+    for (const k of Object.keys(NARRATION)) {
+      if (!hadNarration || !NARRATION[k].includes(s.story[k])) s.story[k] = MODE_PRESETS[s.story.mode][k];
+    }
     s.compare = { ...DEFAULTS.compare }; // 已選定的做法，舊設定存的選擇不再沿用
     migrateApi(s.api);
     const main = s.api.profiles.find(p => p.id === s.api.main);
@@ -131,7 +154,9 @@
   }
 
   SM.Settings = {
-    DEFAULTS, ROLES,
+    DEFAULTS, ROLES, NARRATION, MODE_PRESETS,
+    // 四項細項有沒有被玩家調過（跟目前模式的預設不同）
+    modeAdjusted() { const p = MODE_PRESETS[current.story.mode]; return !!p && Object.keys(p).some(k => current.story[k] !== p[k]); },
     get(path) { return path ? U.clone(U.getPath(current, path)) : U.clone(current); },
     set(path, value) {
       // 舊寫法相容：api.provider 等欄位改到主 API 那一組
@@ -139,6 +164,8 @@
       if (m) return this.updateProfile(current.api.main, { [m[1]]: value });
       if (path === 'api.judgeModel') path = 'api.roles.judge.model';
       U.setPath(current, path, value);
+      // 切換敘事模式：四項細項一起換成那組預設
+      if (path === 'story.mode' && MODE_PRESETS[value]) Object.assign(current.story, MODE_PRESETS[value]);
       if (path === 'api.main' || path === 'api.profiles') {
         migrateApi(current.api);
         current.api.narratorModel = modelOf(findProfile(current.api.main));

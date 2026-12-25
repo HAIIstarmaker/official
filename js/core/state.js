@@ -17,7 +17,7 @@
     { path: '經紀人.經紀能力.*', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '團體.人氣', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '成員.*.體力', type: 'int', min: 0, max: 100, maxStep: 30 },
-    { path: '成員.*.壓力', type: 'int', min: 0, max: 120, maxStep: 30 }, // 可以超過 100：每個人的臨界點不同（12/14 決定）
+    { path: '成員.*.壓力', type: 'int', min: 0, max: 120, maxStep: 30 }, // 可以超過 100：每個人的臨界點不同（12/14 Cicily 決定）
     { path: '成員.*.好感度', type: 'int', min: -100, max: 100, maxStep: 10, decimals: 1, hint: '負的是反感' },
     // 團員以外的角色（周以安、劇情裡有名字的人）：第一次在場時建檔，規則跟團員一樣
     { path: '角色.*.好感度', type: 'int', min: -100, max: 100, maxStep: 10, decimals: 1, hint: '負的是反感' },
@@ -63,8 +63,8 @@
   function managerBio(manager = {}) {
     const fields = [
       ['性別', manager.gender], ['年齡', manager.age === '' || manager.age == null ? '' : `${manager.age} 歲`],
-      ['入局身份', manager.identity], ['帶團原因', manager.reason], ['金手指', manager.gift],
-      ['住處', manager.home], ['外型', manager.looks], ['穿搭風格', manager.outfit], ['個性', manager.traits], ['弱點', manager.flaws], ['隨身物品', manager.item]
+      ['入局身份', manager.identity], ['入行原因', manager.reason], ['金手指', manager.gift],
+      ['住處', manager.home], ['身材', manager.body], ['外貌', manager.face], ['外型印象', manager.looks], ['穿搭風格', manager.outfit], ['個性', manager.traits], ['弱點', manager.flaws], ['隨身物品', manager.item]
     ];
     return fields.map(([label, value]) => [label, Array.isArray(value) ? value.join('、') : value])
       .filter(([, value]) => value && value !== '不說').map(([label, value]) => `${label}：${value}`).join('；');
@@ -152,6 +152,11 @@
         顏色: SM.World ? SM.World.color(i) : '#8fd3ff'
       };
     });
+    // 自訂團的開局人氣＝（最紅的成員＋全員平均）÷ 2，有一個明星就會帶紅整團；預設團固定 30
+    const fame = Object.values(members).map(m => m.人氣);
+    const groupFame = s.team === 'custom' && fame.length ? Math.round((Math.max(...fame) + fame.reduce((a, b) => a + b, 0) / fame.length) / 2) : 30;
+    // 開局粉絲跟著團體人氣：人氣 30 是 8.5 萬，每高 30 變 6 倍。剛成團，所以比同人氣的對手團少
+    const groupFans = Math.round(85 * 6 ** ((groupFame - 30) / 30)) * 1000;
     return {
       // 起始數字照 demo（暫定）
       世界: { 年: 1, 月: 1, 週: 1, 星期: '週一', 時段: '上午', 日: 1, 年內日: 1, 已結束: false, 目前地點: '經紀公司・辦公區', 目前活動: null },
@@ -163,7 +168,7 @@
         個人條件: U.clone(mgr.personal || { 顏值: 70, 演技: 60, 口才: 70, 魅力: 70, 體力: 70 }),
         經紀能力: U.clone(mgr.business || { 識人: 70, 企劃: 70, 談判: 70, 公關: 70 })
       },
-      團體: { 團名: grp.name || '未命名團體', 定位: grp.concept || '', 粉絲: 85000, 人氣: 62, 口碑: 70 },
+      團體: { 團名: grp.name || '未命名團體', 定位: grp.concept || '', 粉絲: groupFans, 人氣: groupFame, 口碑: 70 },
       成員: members,
       角色: ensureRoles({ 成員: members, 角色: {} }).角色
     };
@@ -266,10 +271,10 @@
     if (state.世界?.已結束) return { allowed: false, status: 'ended', reason: '遊戲已結束' };
     if (activityType === '休息') return { allowed: true, status: 'rest', reason: '休息不受工作門檻限制' };
     if (m.體力 === 0 && !ON_STAGE.includes(activityType)) return { allowed: false, status: 'forced-rest', reason: '體力耗盡，須先休息' };
-    // 壓力不擋工作：每個人扛壓的方式不同，由 AI 照個性和劇情演（12/14 決定）
+    // 壓力不擋工作：每個人扛壓的方式不同，由 AI 照個性和劇情演（12/14 Cicily 決定）
     if (m.體力 === 0) return { allowed: true, status: 'stage-collapse', reason: '可上台，但會在台上昏倒' };
     // 體力不到 10 還是可以上工，但表現會變差（由判定 AI 的評分反映）
-    if (m.體力 < 10) return { allowed: true, status: 'low-stamina', reason: '體力不到 10：可以工作，但表現會明顯變差，評分要反映' };
+    if (m.體力 < 10) return { allowed: true, status: 'low-stamina', reason: '體力不到 10：可以工作，但表現會明顯變差' };
     return { allowed: true, status: 'ready', reason: '' };
   }
 
@@ -323,12 +328,9 @@
         if (!title || title.length > 40 || /[\u0000-\u001f\u007f]/.test(title) || titles.includes(title)) {
           return fail('invalid', member + '在台上昏倒，需要 AI 提供一個新的玩家稱號');
         }
-        if (row.outcome === '抗拒') return fail('invalid', '體力 0 上台的結果為台上昏倒');
         titles.push(title);
         collapses.push({ type: '台上昏倒', member, activityId: activity.id, title });
       } else if (row.collapseTitle !== undefined) return fail('invalid', '只有體力 0 上台時可以授予昏倒稱號');
-      if (row.outcome !== undefined && !['完成', '抗拒', '表現不佳'].includes(row.outcome)) return fail('invalid', '工作結果無效');
-      if (row.outcome === '抗拒' || (work.status === 'at-risk' && !row.outcome)) return fail('pending', member + '的活動完成狀態需要確認');
       if (row.scores !== undefined && !U.isObj(row.scores)) return fail('invalid', '技能評分格式無效');
       const scores = row.scores || {};
       const scoreEntries = Object.entries(scores);
@@ -350,12 +352,13 @@
         if (!aiStamina) stamina -= Math.max(0, hours - 6);
       }
       if (type === '錄音') add('技能.歌唱', 1);
-      // 錄音、直播不再固定加壓力：壓力由判定 AI 依劇情和體力狀況另外調（12/14 決定）
+      // 錄音、直播不再固定加壓力：壓力由判定 AI 依劇情和體力狀況另外調（12/14 Cicily 決定）
       if (type === '休息') { stamina = hours; stress = -hours; }
       for (const [skill, score] of scoreEntries) add('技能.' + skill, scoreDelta(score));
       if (stamina) add('體力', stamina);
       if (stress || officialShow) add('壓力', officialShow ? Math.min(10, stress + row.showStress) : stress);
-      if (officialShow) add('人氣', row.showPopularity);
+      // 曝光評分 1～10 換成人氣 +1～3；評分原樣留給年度獎項
+      if (officialShow) add('人氣', row.showPopularity <= 3 ? 1 : row.showPopularity <= 7 ? 2 : 3);
       if (liveScore) add('人氣', scoreDelta(row.popularityScore));
     }
     const result = applySettlement(state, entries);
@@ -369,8 +372,7 @@
       }
       for (const member of members) {
         if (state.成員[member].體力 > 0 && result.state.成員[member].體力 === 0) {
-          const risk = SHOWS.includes(type) ? '可能在台上昏倒，之後也可能重病' : '之後可能重病；若實際在台上也可能昏倒';
-          result.warnings.push(`${member}在活動中耗盡體力：${risk}。由事件判定確認是否發生。`);
+          result.warnings.push(`${member}體力用完了，要先休息才能做一般活動；硬要上台會昏倒。`);
         }
       }
     }
@@ -397,13 +399,6 @@
         if (!inRange(assessment.loss, scandal ? 5 : 1, scandal ? 30 : 3)) return fail('invalid', '人氣扣分超出事件範圍');
         return applySettlement(state, [{ path: path + '人氣', delta: -assessment.loss, reason }], scandal);
       }
-      case '過量工作':
-        if (!inRange(assessment.stress, 1, 3)) return fail('invalid', '壓力評估應為 1～3');
-        return applySettlement(state, [{ path: path + '壓力', delta: assessment.stress, reason }]);
-      case '重病':
-      case '台上昏倒':
-        if (state.成員[event.member].體力 !== 0) return fail('invalid', '此事件需對應活動中體力耗盡的成員');
-        return applySettlement(state, []);
       case '遲到':
       case '缺席':
       case '封殺':
@@ -440,6 +435,9 @@
       const reason = String(ch.reason || '').slice(0, 120);
       if (path === '公司.資金' && /經紀人.{0,6}(?:薪資|薪水|薪酬|月薪|底薪|抽成|業績獎金)|老闆.{0,5}分紅|分紅給老闆/.test(reason)) {
         return reject('經紀人薪資與老闆分紅由月底結算處理');
+      }
+      if (path === '公司.資金' && /貸款|借款|借貸|還款|還債|償還|債務|負債|欠款|利息|銀行.{0,6}(?:借|撥款|放款)/.test(reason)) {
+        return reject('貸款、還款與利息由銀行結算處理');
       }
       let after, note = '';
 
@@ -515,7 +513,9 @@
       // 保護活動所用欄位，即使評分為 0 或數值已達上下限，applied 也可能沒有紀錄。
       const owned = activity.members.flatMap(member => {
         const row = (assessment.members || []).find(item => item?.member === member) || {};
-        const fields = ['體力', '壓力'];
+        const fields = ['體力'];
+        // 活動本身沒算壓力時（錄音、直播、6 小時內的練習等），壓力由判定 AI 的 changes 加減
+        if (activity.officialShow || activity.type === '休息' || row.activityStress !== undefined) fields.push('壓力');
         if (activity.officialShow || activity.type === '直播') fields.push('人氣');
         const skill = own(TRAINING, activity.type) ? TRAINING[activity.type] : activity.type === '錄音' ? '歌唱' : null;
         if (skill) fields.push('技能.' + skill);
@@ -534,7 +534,7 @@
         (row.id === undefined || row.id === event.id) && (row.activityId === undefined || row.activityId === event.activityId));
       if (matches.length !== 1 || matched.has(matches[0])) return fail('invalid', '判定未唯一對應事件 ' + event.id);
       matched.add(matches[0]);
-      const field = event.type === '過量工作' ? '壓力' : ['醜聞', '取消'].includes(event.type) ? '人氣' : null;
+      const field = ['醜聞', '取消'].includes(event.type) ? '人氣' : null;
       const failure = accept(engine.settleEvent(nextState, nextWorld, event, matches[0]), field ? [`成員.${event.member}.${field}`] : []);
       if (failure) return failure;
     }
@@ -634,6 +634,8 @@
   const Game = {
     newGame(setup) {
       game = { format: 'starmaker-game', version: 2, id: U.uid('game'), createdAt: new Date().toISOString(), setup: U.clone(setup || {}), state: createInitialState(setup), world: SM.World ? SM.World.initial(setup) : {}, turns: [], summary: '', summaryUpTo: 0, memory: SM.Memory?.blank() || {} };
+      SM.Bank.open(game.world, setup); // 只有新開的破產路線有開局負債
+      game.world.月初粉絲 = game.state.團體.粉絲; // 第一個月的月報從開局粉絲起算
       if (SM.World) { SM.World.migrate(game); SM.World.publishRivals(game.state, game.world); } // 對手團第一個月的動態開局就排好；新開的遊戲也補齊欄位（和讀檔後的形狀一致，通告也排好日期）
       bus.emit('change', { type: 'new' });
       return Game.get();

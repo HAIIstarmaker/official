@@ -11,7 +11,7 @@
 
   // ---------- 開局資料 ----------
   const setup = {
-    manager: { name: '', avatar: D.avatars[0].url, gender: '', age: 28, savings: '', identity: '', home: '', reason: '', gift: '', looks: [], outfit: [], traits: [], flaws: [], item: '',
+    manager: { name: '', avatar: D.avatars[0].url, gender: '', age: 28, savings: '', identity: '', home: '', reason: '', gift: '', body: [], face: [], looks: [], outfit: [], traits: [], flaws: [], item: '',
       personal: { 顏值: 72, 演技: 55, 口才: 80, 魅力: 76, 體力: 85 }, business: { 識人: 78, 企劃: 82, 談判: 70, 公關: 68 } },
     group: { ...U.clone(D.teams.boy.group), status: '', vibe: '' },
     company: { name: '', scale: '', background: '' },
@@ -65,8 +65,8 @@
   const toolsHtml = (canRandomize = true) => (canRandomize ? '<button type="button" class="icon-btn" data-act="dice" title="隨機" aria-label="隨機"><i class="ico ico-rand"></i></button>' : '') + '<button type="button" class="icon-btn" data-act="clear" title="清空" aria-label="清空"><i class="ico ico-clear"></i></button>';
   function fieldHtml(path, def, cls = 'field') {
     const showTools = !def.required && def.key !== 'gender' && def.key !== 'age';
-    return `<div class="${cls}" data-field="${path}"><div class="field-head"><span class="field-name">${esc(def.name)}<small>${def.hint ? esc(def.hint) : def.multi ? '可複選' : '單選'}</small></span>${showTools ? `<span class="field-tools">${toolsHtml()}</span>` : ''}</div>${def.key === 'age'
-      ? `<label class="age-row"><input type="number" class="text-in num-in" min="1" step="1" inputmode="numeric" placeholder="選填" aria-label="${esc(def.name)}">歲</label>`
+    return `<div class="${cls}" data-field="${path}"><div class="field-head"><span class="field-name">${esc(def.name)}${def.key === 'age' ? '' : `<small>${def.hint ? esc(def.hint) : def.multi ? '可複選' : '單選'}</small>`}</span>${showTools ? `<span class="field-tools">${toolsHtml()}</span>` : ''}</div>${def.key === 'age'
+      ? `<label class="age-row"><input type="number" class="text-in num-in" min="1" step="1" inputmode="numeric" aria-label="${esc(def.name)}">歲</label>`
       : path.startsWith('manager.') || path.startsWith('group.')
         ? '<div class="chips foldable-chips"></div>'
         : '<div class="chips"></div>'}</div>`;
@@ -97,10 +97,26 @@
       return `<button type="button" class="chip${def.opts.includes(o) ? '' : ' custom'}" aria-pressed="${on}" data-opt='${esc(JSON.stringify(o))}'>${esc(def.labels ? def.labels[String(o)] ?? o : o)}</button>`;
     }).join('') + (def.noCustom ? '' : '<input class="custom-in" maxlength="24" placeholder="找不到？自己打，按 Enter">');
     if ($('.foldable-chips', fieldEl)) layoutChoiceRows(fieldEl);
+    if (path === 'group.status') refreshFame();
   }
   function mountFields(container, prefix, defs) {
     container.innerHTML = defs.map(d => { fieldDefs[`${prefix}.${d.key}`] = d; return fieldHtml(`${prefix}.${d.key}`, d); }).join('');
     $$('[data-field]', container).forEach(renderChips);
+  }
+  // 身材、外貌、外型印象隨機時，避開彼此矛盾的選項（也看另外兩欄已經選了什麼）
+  const LOOK_KEYS = ['body', 'face', 'looks'];
+  const looksClash = (a, b) => D.looksClash.some(sides => {
+    const x = sides.findIndex(side => side.includes(a)), y = sides.findIndex(side => side.includes(b));
+    return x >= 0 && y >= 0 && x !== y;
+  });
+  function pickLooks(def) {
+    const others = LOOK_KEYS.filter(key => key !== def.key).flatMap(key => setup.manager[key] || []), picked = [];
+    const count = U.rand(1, 3);
+    for (const opt of U.pickSome(def.opts, def.opts.length, def.opts.length)) {
+      if (picked.length >= count) break;
+      if (![...others, ...picked].some(other => looksClash(opt, other))) picked.push(opt);
+    }
+    return picked;
   }
   function fieldTool(fieldEl, act) {
     const path = fieldEl.dataset.field;
@@ -110,6 +126,12 @@
         const m = fromField(fieldEl);
         set(path, U.pickSome(def.opts.filter(r => positionAllowed(m,r)), 1, 3));
       } else if (def.key === 'age') set(path, act === 'dice' ? U.rand(...def.diceRange) : '');
+      else if (act === 'dice' && path.startsWith('manager.') && LOOK_KEYS.includes(def.key)) set(path, pickLooks(def));
+      else if (act === 'dice' && path === 'manager.identity') {
+        const next = U.pick(def.opts);
+        if (get(path) !== next && isBankruptIdentity(next)) confirmRoute(next, () => { set(path, next); renderChips(fieldEl); });
+        else set(path, next);
+      }
       else if (act === 'dice') set(path, def.multi ? U.pickSome(def.opts, 1, Math.min(3, def.opts.length)) : U.pick(def.opts));
       else if (!def.required) set(path, def.multi ? [] : '');
       renderChips(fieldEl);
@@ -146,6 +168,7 @@
       const fieldEl = chip.closest('[data-field]'), path = fieldEl.dataset.field, def = fieldDefs[path];
       const opt = JSON.parse(chip.dataset.opt);
       if (path.endsWith('.positions') && !positionAllowed(fromField(fieldEl), opt)) return SM.UI.toast('隊長、忙內各限一位，單人無忙內。', true);
+      if (path === 'manager.identity' && get(path) !== opt && isBankruptIdentity(opt)) { confirmRoute(opt, () => { set(path, opt); renderChips(fieldEl); }); return; }
       if (def.multi) { const l = [...(get(path) || [])]; const i = l.indexOf(opt); i >= 0 ? l.splice(i, 1) : l.push(opt); set(path, l); }
       else set(path, get(path) === opt && !def.required ? '' : opt);
       renderChips(fieldEl);
@@ -233,7 +256,7 @@
     $(`#stats-${type}`).innerHTML = keys.map(k => `<button type="button" class="stat" data-reroll="${k}" title="只重擲這一項"><div class="k">${k}</div><div class="v" data-k="${k}">${setup.manager[type][k]}</div></button>`).join('');
     $(`#remain-${type}`).textContent = '點單項可以只重擲那一項';
   }
-  // 擲骰不限次數（12/10）；keys 傳一項就只重擲那一項
+  // 擲骰不限次數（12/10 Cicily）；keys 傳一項就只重擲那一項
   function rollStats(type, only) {
     const keys = only ? [only] : (type === 'personal' ? PERSONAL : BUSINESS);
     const box = $(`#stats-${type}`);
@@ -276,8 +299,8 @@
   const stats = Object.keys(D.initialRanges);
   const unique = ['隊長', '忙內'];
   const basics = [
-    { key: 'gender', name: '性別', opts: ['男', '女', '不說'], hint: '選填', noCustom: true },
-    { key: 'age', name: '年齡', diceRange: [18, 28], hint: '選填' }
+    { key: 'gender', name: '性別', opts: ['男', '女', '不說'], noCustom: true },
+    { key: 'age', name: '年齡', diceRange: [18, 28] }
   ];
   const fields = [
     { key: 'positions', name: '個人定位', opts: D.positions, multi: true },
@@ -348,10 +371,6 @@
     const errors = rosterIssues(), notes = [];
     if (setup.team === 'custom') {
       if (setup.members.length > 1 && !setup.members.some(m => m.positions.includes('隊長'))) notes.push('尚未指定隊長，可繼續。');
-      for (const m of setup.members) {
-        const hit = [...D.defaultMembers, ...D.defaultGirls].find(x => m.name !== x.name && m.name.includes(x.name));
-        if (hit) notes.push(m.name + '包含對手姓名「' + hit.name + '」，可能觸發對手世界書。');
-      }
     }
     $('#member-note').textContent = [...errors, ...notes].join('。');
     $('#group-note').textContent = setup.team === 'custom' && takenGroup(setup.group.name) ? '與競爭團體同名，請更換團名。' : '';
@@ -378,9 +397,10 @@
   function checkStep(n) {
     feedback();
     const custom = setup.team === 'custom';
-    const target = custom && n > 3 && rosterIssues().length ? 3 : custom && n > 4 && takenGroup(setup.group.name) ? 4 : 0;
-    if (!target && n > 4 && companyMissing()) {
-      if (step !== 4) goStep(4, true);
+    const badGroup = custom && n > 3 && takenGroup(setup.group.name);
+    const target = badGroup ? 3 : custom && n > 4 && rosterIssues().length ? 4 : 0;
+    if (!badGroup && n > 3 && companyMissing()) {
+      if (step !== 3) goStep(3, true);
       $('#company-note').textContent = '請先填公司名稱，或按右邊的隨機。';
       $('#company-name').setAttribute('aria-invalid', 'true');
       $('#company-name').focus();
@@ -389,7 +409,7 @@
     }
     if (!target) return true;
     if (step !== target) goStep(target, true);
-    SM.UI.toast($(target === 3 ? '#member-note' : '#group-note').textContent, true);
+    SM.UI.toast($(target === 3 ? '#group-note' : '#member-note').textContent, true);
     return false;
   }
   function rollButton(key, label) {
@@ -428,13 +448,37 @@
       : `<span class="skill-track" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}" style="--score:${score}%"></span><span class="num">${score}</span>`;
     return `<div class="skill-row"><span>${label}</span>${control}</div>`;
   }
+  // 新人團、糊團的成員人氣有上限；抽到的數字留著，改選別的狀態會恢復
+  function fameCap() { return (setup.team === 'custom' && D.fameCaps[setup.group.status]) || null; }
+  function fameOf(m) { return Math.min(m.人氣, fameCap()?.max ?? 100); }
+  function fameText(m) { const cap = fameCap(); return `人氣 ${fameOf(m)} / 100${cap ? `（${cap.label}最高 ${cap.max}）` : ''}`; }
+  // 數值下面的說明直接讀預設裡「人氣程度」「好感程度」的分段，改預設檔這裡就跟著變
+  function levelRules(id) {
+    const entry = (window.STARMAKER_PRESET?.entries || []).find(x => x.id === id);
+    return [...(entry?.content || '').matchAll(/^(-?\d+)～(-?\d+)：(.+)$/gm)].map(([, low, high, text]) => ({ low: +low, high: +high, text }));
+  }
+  const fameRules = levelRules('n_popularity'), affinityRules = levelRules('n_affinity');
+  const ruleOf = (rules, value) => rules.find(r => value >= r.low && value <= r.high)?.text || '';
+  function levelHtml(m) {
+    const rows = [['好感', ruleOf(affinityRules, m.好感度 ?? SM.State.initialAffinity(m.traits))], ['人氣', ruleOf(fameRules, fameOf(m))]];
+    return rows.filter(([, text]) => text).map(([name, text]) => `<div>${name}：${esc(text)}</div>`).join('');
+  }
+  function refreshLevels() {
+    $$('#members [data-levels]').forEach((el, i) => { if (setup.members[i]) el.innerHTML = levelHtml(setup.members[i]); });
+  }
+  function refreshFame() {
+    $$('#members [data-fame]').forEach((el, i) => { if (setup.members[i]) el.textContent = fameText(setup.members[i]); });
+    refreshLevels();
+    const note = $('#fame-note'), cap = fameCap();
+    if (note) { note.hidden = !cap; note.textContent = cap ? `選這個，每位成員的開局人氣最高 ${cap.max}，超過的會自動降到 ${cap.max}。` : ''; }
+  }
   const radar = i => `<canvas class="radar" data-i="${i}" aria-hidden="true"></canvas>`;
 
   function renderMembers() {
     const custom = setup.team === 'custom';
     $('#members').innerHTML = setup.members.map((m, i) => `<article data-index="${i}" class="member${custom ? ' editor' : ''}${folded.has(m._id) ? ' collapsed' : ''}">
       <div class="member-top"><span class="idx">#${i + 1}</span>
-        ${custom ? `<input class="text-in" data-name maxlength="20" aria-label="第 ${i+1} 位團員姓名" placeholder="團員姓名" value="${esc(m.name)}">
+        ${custom ? `<input class="text-in" data-name maxlength="20" aria-label="第 ${i+1} 位團員姓名" placeholder="團員姓名" value="${esc(m.name)}"><span class="field-name" aria-hidden="true">*</span>
         ${rollButton('name','姓名')}<button class="btn btn-sm" type="button" data-roll="member">整位隨機</button>` : `<strong class="member-name">${esc(m.name)}</strong>`}
         ${custom && setup.members.length > 1 ? `<button class="btn btn-sm" type="button" data-remove="${i}">移除</button>` : ''}
         <button class="btn btn-sm" type="button" data-fold="${i}" aria-expanded="${!folded.has(m._id)}">${folded.has(m._id) ? '展開' : '收合'}</button>
@@ -454,8 +498,9 @@
         ${memberDetail('跟你的關係', SM.State.relationLabel(m.relation) || '未設定')}`}
       </div>
       <div class="mini-stats">${custom
-        ? `<label class="stat-pill">初始好感 <input type="number" class="text-in stat-num" data-affinity-in min="0" max="100" inputmode="numeric" aria-label="第 ${i + 1} 位團員初始好感" placeholder="${SM.State.initialAffinity(m.traits)}" value="${Number.isFinite(m.好感度) ? m.好感度 : SM.State.initialAffinity(m.traits)}"> / 100</label><span>人氣 ${m.人氣} / 100${rollButton('人氣','人氣')}</span>`
+        ? `<label class="stat-pill">初始好感 <input type="number" class="text-in stat-num" data-affinity-in min="0" max="100" inputmode="numeric" aria-label="第 ${i + 1} 位團員初始好感" placeholder="${SM.State.initialAffinity(m.traits)}" value="${Number.isFinite(m.好感度) ? m.好感度 : SM.State.initialAffinity(m.traits)}"> / 100</label><span><span data-fame>${esc(fameText(m))}</span>${rollButton('人氣','人氣')}</span>`
         : `<span>好感 ${m.好感度} / 100</span><span>人氣 ${m.人氣} / 100</span>`}</div>
+      <div class="note level-note" data-levels>${levelHtml(m)}</div>
       </article>`).join('');
     $('#add-member').hidden = !custom || setup.members.length >= MAX_MEMBERS;
     if (custom) $$('.member', roster).forEach((el,i) => {
@@ -471,6 +516,7 @@
   const fromField = el => setup.members[Number(el.closest('[data-index]').dataset.index)];
   function refreshRoster() {
     feedback();
+    refreshLevels();
     $$('[data-affinity-in]', roster).forEach(el => {
       const m = fromField(el), def = SM.State.initialAffinity(m.traits);
       el.placeholder = String(def);
@@ -485,6 +531,7 @@
     const m = fromField(el);
     if (el.value === '') {
       delete m.好感度;
+      refreshLevels();
       if (commit) el.value = String(SM.State.initialAffinity(m.traits));
       return;
     }
@@ -492,6 +539,7 @@
     const v = U.clamp(Math.round(el.valueAsNumber), 0, 100);
     if (!Number.isFinite(v)) return;
     m.好感度 = v;
+    refreshLevels();
     if (commit) el.value = String(v);
   }
   function syncSkill(el, commit = false) {
@@ -600,7 +648,7 @@
     } else if (key === 'name') m.name = randomName(others);
     else if (key === 'skills') m.skills = rollValues(D.skills, () => D.skillRange);
     else if (D.skills.includes(key)) m.skills[key] = U.rand(...D.skillRange);
-    else if (key === '人氣') m[key] = U.rand(...D.initialRanges[key]);
+    else if (key === '人氣') m[key] = U.rand(D.initialRanges[key][0], fameCap()?.max ?? D.initialRanges[key][1]);
     renderMembers();
   });
   $('#members').addEventListener('click', event => {
@@ -627,7 +675,7 @@
     $('#team-pick').innerHTML = Object.entries(D.teams).map(([k, t]) => `<button type="button" class="chip" data-team="${k}" aria-pressed="${setup.team === k}">${esc(t.label)}</button>`).join('');
     $('#team-note').textContent = setup.team === 'custom'
       ? '建立 1～5 位團員。六項能力可直接輸入、拖曳或隨機（40～99）。'
-      : '預設團的四位成員與角色資料已固定。選「自定義」可自行組隊。';
+      : '預設團的四位成員與角色資料已固定。到上一頁選「自定義」可自行組隊。';
   }
   $('#team-pick').addEventListener('click', e => {
     const b = e.target.closest('[data-team]'); if (!b) return;
@@ -659,7 +707,7 @@
       $('#group-name').value = setup.group.name;
       $$('#group-fields [data-field]').forEach(renderChips);
     }
-    renderTeam(); renderMembers(); renderCharIntro();
+    renderTeam(); renderMembers(); refreshFame(); renderCharIntro();
   });
   renderTeam();
 
@@ -701,7 +749,7 @@
     { key: 'affinityPace', name: '攻略難度', hint: '好感累積的快慢，團員和其他角色都適用', required: true, noCustom: true, opts: ['細水長流', '自然升溫', '甜寵模式'] },
     { key: 'romance', name: '旗下藝人攻略開關', hint: '開：藝人可以發展感情線；關：只維持工作關係', required: true, noCustom: true, opts: [true, false], labels: { true: '開', false: '關' } },
     { key: 'speed', name: '推進速度', hint: '單選', required: true, noCustom: true, opts: ['細膩', '標準', '快速'] },
-    { key: 'mode', name: '敘事模式', hint: '單選', required: true, noCustom: true, opts: ['RP', '小說'] }
+    { key: 'mode', name: '敘事模式', hint: '選了會套用那組預設，細項在 ⚙ → 預設（進階）裡調', required: true, noCustom: true, opts: ['RP', '小說'], labels: { RP: 'RP（第二人稱、不搶話，一來一回）', 小說: '小說（第三人稱、全知，描寫較多）' } },
   ];
   function renderStory() { mountFields($('#story-fields'), 'story', STORY_FIELDS); }
   S.onChange(({ path }) => { if ((path.startsWith('story') || path === '*') && step === 5) renderStory(); });
@@ -760,8 +808,13 @@
   // 準備頁的 AI 連線狀態（設定一改就跟著更新）
   function renderApiStatus() {
     const box = $('#api-status'); if (!box) return;
-    const api = S.get('api'), mp = S.mainProfile(), ok = mp.connectedAt && api.narratorModel;
+    const api = S.get('api'), mp = S.mainProfile(), ok = !!(mp.connectedAt && api.narratorModel && S.getApiKey());
     const prov = (SM.API.PROVIDERS[mp.provider] || {}).label || mp.provider;
+    // 已經連好就不再問一次，只留故事怎麼寫
+    const prep = box.closest('.step'), heads = $$('.prep-h', prep);
+    heads[0].textContent = ok ? '故事怎麼寫' : '1. 故事怎麼寫';
+    heads[1].hidden = box.hidden = ok;
+    $('.step-head p', prep).textContent = ok ? '角色建好了。這些之後都能在右上角 ⚙ 改。' : '角色建好了。最後兩件事，之後都能在右上角 ⚙ 改。';
     box.innerHTML = ok
       ? `<div class="ok-box">已連上：${esc(mp.name)}・${esc(prov)}・${esc(api.narratorModel)}</div><button class="btn btn-sm" type="button" data-open-api style="margin-top:8px">更改</button>`
       : `<div class="err-box" style="border-color:var(--warn);background:transparent"><b style="color:var(--warn)">還沒連上 AI</b><div>這個遊戲用你自己的 AI 金鑰（OpenAI、Claude、Gemini、DeepSeek、OpenRouter 或其他相容服務）。金鑰只存在你的瀏覽器。</div><button class="btn btn-sm btn-primary" type="button" data-open-api style="margin-top:8px">設定 AI 連線</button></div>`;
@@ -770,7 +823,7 @@
   S.onChange(({ path }) => { if (path.startsWith('api') || path === '*') renderApiStatus(); });
 
   // ---------- 步驟切換 ----------
-  const STEP_NAMES = ['你是誰', '本事', '團員', '團體', '確認'];
+  const STEP_NAMES = ['你是誰', '本事', '團體', '團員', '確認'];
   const LAST = STEP_NAMES.length;
   function goStep(n, redirect = false) {
     if (!redirect && n > step && !checkStep(n)) return;
@@ -783,8 +836,8 @@
     { const cur = $('#steps [aria-current]'), bar = $('#steps'); if (cur && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - (bar.clientWidth - cur.offsetWidth) / 2; } // 手機上目前步驟永遠看得到
     $('#btn-prev').style.visibility = n > 1 ? 'visible' : 'hidden';
     $('#btn-next').textContent = n === LAST ? '建立' : '下一步';
-    if (n === 3) requestAnimationFrame(drawAllRadars);
-    if (n === 4) renderCompany();
+    if (n === 4) requestAnimationFrame(drawAllRadars);
+    if (n === 3) renderCompany();
     if (n === LAST) renderSummary();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -797,7 +850,7 @@
   function renderMarket() {
     const selected = SM.State.marketOf(setup.market);
     marketChoices.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.market === setup.market)));
-    $('#market-hint').textContent = selected ? '小手機特色：' + selected.feature : '這個選擇會帶進故事開場和小手機。';
+    $('#market-hint').textContent = selected ? '' : '這個選擇會帶進故事開場和小手機。';
   }
   marketChoices.innerHTML = Object.entries(SM.State.MARKETS).map(([value, market]) =>
     `<button type="button" class="chip" data-market="${value}" aria-pressed="false">${esc(market.label)}</button>`).join('');
@@ -813,7 +866,8 @@
     data.members = data.members.map(({ _id, ...rest }) => {
       if (data.team === 'custom') {
         rest.name = SM.State.safeName(rest.name);
-        rest.好感度 = SM.State.initialAffinity(rest.traits);
+        rest.好感度 = rest.好感度 ?? SM.State.initialAffinity(rest.traits);
+        rest.人氣 = fameOf(rest);
       }
       return rest;
     });
@@ -836,22 +890,43 @@
     renderStory(); renderApiStatus(); renderMarket();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-  // 接手倒閉公司路線開局前的提示，按確認才開始
-  function confirmRoute(start, identity) {
-    const box = document.createElement('div');
-    box.className = 'welcome-scrim';
-    box.innerHTML = `<div class="welcome panel" role="alertdialog" aria-modal="true" aria-labelledby="route-note">
-      <h2 id="route-note">這條路線沒有新手引導</h2>
+  // 選到接手倒閉公司的身份時立刻提示：確認才選上，取消就維持原本的選擇
+  const isBankruptIdentity = identity => SM.State.routeOf({ manager: { identity } }) === 'bankrupt';
+  function confirmRoute(identity, accept) {
+    noticeBox(`<h2 id="notice-h">這條路線沒有新手引導</h2>
       <p>你選的身分是「${esc(identity)}」。</p>
-      <div class="actions"><button class="btn" type="button" data-route="back">返回</button><button class="btn btn-primary" type="button" data-route="ok">確認</button></div></div>`;
+      <p>公司開局欠 100 萬，資金低於 0 就破產，遊戲結束。公司名稱必填。</p>`, accept);
+  }
+  // 每次按「開始設定」都先列出必填必選
+  function startNotice() {
+    noticeBox(`<h2 id="notice-h">必填必選</h2>
+      <ul><li>玩家名字</li><li>團隊</li><li>娛樂圈（韓娛/中娛/日娛）</li></ul><p>其他選填，可空白</p>`);
+  }
+  // 開局頁還留著上次填的內容：問要保留還是清空，選完才列出必填必選。
+  // 清空是重新載入這一頁，存檔、自己存的內容和 AI 設定都不會動到。
+  const FRESH = 'starmaker.openFresh';
+  const filledState = () => JSON.stringify([setup, customMembers, customGroup, customOpts]);
+  let blankState;
+  function leftoverNotice() {
+    noticeBox('<h2 id="notice-h">檢測到上次填的紀錄，要保留還是清空？</h2>', () => {
+      try { sessionStorage.setItem(FRESH, '1'); } catch (e) { /* 存不了就回到首頁，一樣是清空的 */ }
+      location.reload();
+    }, { back: '保留', ok: '清空', onBack: startNotice });
+  }
+  // 有 accept 才有兩個按鈕；沒有就只有「知道了」
+  function noticeBox(html, accept, { back: backText = '取消', ok: okText = '確認', onBack } = {}) {
+    const box = document.createElement('div'), back = document.activeElement;
+    box.className = 'welcome-scrim';
+    box.innerHTML = `<div class="welcome panel" role="${accept ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="notice-h">${html}
+      <div class="actions">${accept ? `<button class="btn" type="button" data-notice="back">${backText}</button>` : ''}<button class="btn btn-primary" type="button" data-notice="ok">${accept ? okText : '知道了'}</button></div></div>`;
     document.body.appendChild(box);
-    const close = () => { box.remove(); $('#btn-play').focus(); };
-    box.addEventListener('click', e => { const b = e.target.closest('[data-route]'); if (!b) return; close(); if (b.dataset.route === 'ok') start(); });
+    const close = () => { box.remove(); if (back?.isConnected) back.focus({ preventScroll: true }); };
+    box.addEventListener('click', e => { const b = e.target.closest('[data-notice]'); if (!b) return; close(); if (b.dataset.notice === 'back') onBack?.(); else accept?.(); });
     box.addEventListener('keydown', e => {
-      if (e.key === 'Escape') close();
-      if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement?.dataset.route === 'ok' ? '[data-route="back"]' : '[data-route="ok"]', box).focus(); }
+      if (e.key === 'Escape') { close(); onBack?.(); }
+      if (e.key === 'Tab') { e.preventDefault(); const list = $$('[data-notice]', box); list[(list.indexOf(document.activeElement) + 1) % list.length].focus(); }
     });
-    $('[data-route="ok"]', box).focus();
+    $('[data-notice="ok"]', box).focus();
   }
   // 確認最後的開局選項後才取代上一局的自動存檔。
   const goMain = () => {
@@ -860,7 +935,6 @@
       marketChoices.querySelector('button').focus();
       return;
     }
-    if (SM.State.routeOf(window.STAR_MAKER_SETUP) === 'bankrupt') { confirmRoute(startGame, window.STAR_MAKER_SETUP.manager.identity); return; }
     startGame();
   };
   const startGame = async () => {
@@ -919,7 +993,7 @@
     $('#char-chips').onclick = e => { const b = e.target.closest('[data-ci]'); if (b) show(+b.dataset.ci); };
     show(0);
   }
-  $('#btn-start').addEventListener('click', () => { $('#view-cover').hidden = true; $('#view-setup').hidden = false; $('#footer').hidden = false; $('#steps').hidden = false; goStep(1); });
+  $('#btn-start').addEventListener('click', () => { $('#view-cover').hidden = true; $('#view-setup').hidden = false; $('#footer').hidden = false; $('#steps').hidden = false; goStep(1); if (filledState() === blankState) startNotice(); else leftoverNotice(); });
   $('#btn-back-cover').addEventListener('click', () => { $('#view-setup').hidden = true; $('#footer').hidden = true; $('#view-cover').hidden = false; renderCharIntro(); window.scrollTo({ top: 0 }); });
   const auto = SM.Save.listSlots().find(s => s.slot === 'auto');
   if (auto && !auto.empty) {
@@ -927,28 +1001,29 @@
     btn.addEventListener('click', () => SM.Save.loadSlot('auto').then(() => document.dispatchEvent(new CustomEvent('sm:gameloaded')), e => SM.UI.toast('讀取失敗：' + e.message, true)));
   }
 
-  // ---------- 第一次進來的提示 ----------
-  const SEEN = 'starmaker.welcome.v1';
-  if (!U.store.get(SEEN, false)) {
+  // ---------- 首頁提示：每次打開或重新整理都跳（展覽時同一台電腦會換人用） ----------
+  let cleared = false; // 剛按了「清空」：直接回到開局頁，不再跳首頁提示
+  try { cleared = sessionStorage.getItem(FRESH) === '1'; sessionStorage.removeItem(FRESH); } catch (e) { /* 讀不到就照一般流程 */ }
+  if (!cleared) {
     const w = document.createElement('div');
     w.className = 'welcome-scrim';
     w.innerHTML = `<div class="welcome panel" role="dialog" aria-modal="true" aria-labelledby="welcome-h">
       <h2 id="welcome-h">第一次來嗎？</h2>
       <ol>
-        <li>先按「開始設定」，建立你的經紀人和團。</li>
-        <li>建好以後，會請你選故事怎麼寫，再連上 AI。</li>
-        <li>AI 要用你自己的金鑰（OpenAI、Claude、Gemini 等都可以），只存在你的瀏覽器。</li>
+        <li>先填 API 金鑰，沒有 API 不能玩。OpenAI、Claude、Gemini 等都可以，金鑰只存在你的瀏覽器。</li>
+        <li>按「開始設定」，建立你的經紀人和團。</li>
+        <li>選故事怎麼寫，就可以開始玩。</li>
       </ol>
-      <div class="actions"><button class="btn" type="button" data-w="api">先設定 AI</button><button class="btn btn-primary" type="button" data-w="ok">知道了</button></div>
+      <div class="actions"><button class="btn" type="button" data-w="ok">我先逛逛</button><button class="btn btn-primary" type="button" data-w="api">設定 AI</button></div>
     </div>`;
     document.body.appendChild(w);
-    const closeW = () => { U.store.set(SEEN, true); w.remove(); };
+    const closeW = () => w.remove();
     w.addEventListener('click', e => {
       const b = e.target.closest('[data-w]');
       if (b) { closeW(); if (b.dataset.w === 'api') SM.UI.openDrawer('api'); else $('#btn-start').focus(); }
     });
     w.addEventListener('keydown', e => { if (e.key === 'Escape') closeW(); });
-    setTimeout(() => $('[data-w="ok"]', w).focus(), 60);
+    setTimeout(() => $('[data-w="api"]', w).focus(), 60);
   }
 
   // ---------- 星空 ----------
@@ -1007,10 +1082,14 @@
   renderAvatars();
   mountFields($('#mgr-fields'), 'manager', D.manager);
   mountFields($('#group-fields'), 'group', D.group);
+  $('[data-field="group.status"]').insertAdjacentHTML('beforeend', '<p class="note" id="fame-note" aria-live="polite" hidden></p>');
+  refreshFame();
   renderStats('personal'); renderStats('business');
   renderMembers();
   renderCharIntro();
-  addEventListener('resize', () => step === 3 && drawAllRadars());
+  addEventListener('resize', () => step === 4 && drawAllRadars());
   SM.UI.mountDrawer();
   window.STAR_MAKER_SETUP = window.STAR_MAKER_SETUP || { ...U.clone(setup), managerBio: '' };
+  blankState = filledState();
+  if (cleared) $('#btn-start').click();
 })();

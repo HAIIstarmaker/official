@@ -14,7 +14,7 @@
   }, 1000);
   const scopes = [
     ['phone', '電話', 'call'], ['browser', '瀏覽器'], ['camera', '相機'],
-    ['forum', '粉絲論壇'], ['live', '直播'], ['shop', '商城'], ['wallet', '錢包'],
+    ['forum', '粉絲論壇'], ['live', '直播'], ['shop', '商城'], ['wallet', '錢包'], ['bank', '銀行'],
     ['calendar', '行事曆'], ['gallery', '相簿', 'photos'],
     ['mail', '信箱'], ['memo', '備忘錄'], ['map', '地圖'], ['player', '音樂', 'music'], ['members', '成員的手機', 'member'], ['settings', '設定']
   ];
@@ -28,6 +28,7 @@
     live: '<rect x="3" y="6" width="18" height="12" rx="3"/><path d="m10 9 5 3-5 3z"/>',
     shop: '<path d="M5 8h14l1 12H4L5 8Zm4 0V6a3 3 0 0 1 6 0v2"/>',
     wallet: '<path d="M4 7a2 2 0 0 1 2-2h12v14H6a2 2 0 0 1-2-2zM4 8h16v9H4m12-5h2"/>',
+    bank: '<path d="m3 9 9-5 9 5zM5 9v8m4.700-8v8m4.600-8v8M19 9v8M3 20h18"/>',
     settings: '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="17" r="2" fill="currentColor"/>',
     trending: '<path d="M13 3c1 5 6 6 6 12a7 7 0 0 1-14 0c0-3 2-5 3-6-.1 2 1 3 2 3 2-2 3-5 3-9Z"/><path d="M15 17a3 3 0 0 1-6 0c0-1 1-3 3-4 0 2 3 2 3 4Z"/>',
     news: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h3v3H8zM14 8h2m-2 3h2m-8 4h8"/>',
@@ -189,7 +190,7 @@
     const nav = dialog.querySelector('[data-phone-nav]'), body = dialog.querySelector('[data-phone-body]');
     const dockNav = dialog.querySelector('[data-phone-dock]');
     // 桌面最多三行（十二格）。超過時，再把後面這幾個收進群組。
-    const folderApps = ['map', 'player', 'phone', 'browser', 'camera'], folderSpare = ['wallet', 'gallery', 'shop'];
+    const folderApps = ['map', 'player', 'phone', 'browser', 'camera'], folderSpare = ['bank', 'wallet', 'gallery', 'shop'];
     const folder = document.createElement('nav');
     folder.className = 'phone-folder'; folder.hidden = true; folder.dataset.phoneNav = ''; folder.setAttribute('aria-label', '更多 App');
     dockNav.after(folder);
@@ -594,10 +595,13 @@
     }
     function renderWallet(game, phone) {
       const income = (game.world.月報 || []).filter(r => Number.isSafeInteger(r.personalPay?.amount) && r.personalPay.amount > 0).reverse();
+      const bank = (game.world.銀行?.明細 || []).filter(row => row.對象 === SM.Bank.PERSONAL).reverse();
       return `<section class="phone-wallet-card"><small>私人帳戶餘額</small><strong>${P.walletBalance(game.world).toLocaleString('zh-TW')} 元</strong><span>${esc(game.state.經紀人?.姓名 || '經紀人')}</span></section>
         ${income.length ? `<h3>入帳明細</h3><ul class="phone-transfers">${income.map(r =>
           `<li><span>${esc(SM.World.ymText(r.y, r.m))} · ${r.personalPay.kind === 'dividend' ? '老闆分紅' : '經紀人薪資'}<br><strong>＋${r.personalPay.amount.toLocaleString('zh-TW')} 元</strong><br><small>${esc(SM.World.payDetail(r.personalPay))}</small></span></li>`
         ).join('')}</ul>` : ''}
+        ${bank.length ? `<h3>銀行明細</h3><ul class="phone-transfers">${bank.map(row =>
+          `<li><span>${esc(SM.World.ymText(row.y, row.m))} · 私人${esc(row.類型)}<br><strong>${row.類型 === '借款' ? '＋' : '－'}${row.金額.toLocaleString('zh-TW')} 元</strong></span></li>`).join('')}</ul>` : ''}
         <h3>轉帳明細</h3>
         ${phone.transfers?.length ? `<ul class="phone-transfers">${phone.transfers.slice().reverse().map(entry =>
           `<li>${avatar(game, entry.member)}<span>轉給 ${esc(entry.member)} · ${entry.amount.toLocaleString('zh-TW')} 元<br><small>${esc(shortDate(entry.date))} · 已轉出</small></span></li>`).join('')}</ul>` : empty('還沒有轉帳紀錄。')}`;
@@ -1017,7 +1021,7 @@
       content.innerHTML = (onHome && !owner ? legacy + setup : '') + status +
         (onHome ? '' : profileApp ? renderProfile(game) : composing ? renderCompose(game) : view === 'phone' ? renderPhone(game, phone) : view === 'browser' ? renderBrowser(game, phone) : view === 'camera' ? renderCamera(game, phone) : view === 'members' ? renderMembers(game) : owner || socialTabs[view] ? renderSpace(game, phone)
           : view === 'chat' ? renderChat(game, phone) : view === 'calendar' ? renderCalendar(game) : view === 'gallery' ? renderGallery(game, phone) : view === 'settings' ? renderSettings(game) : view === 'mail' ? renderMail(game, phone) : view === 'memo' ? renderMemo(phone) : view === 'map' ? renderMap(game) : view === 'player' ? renderPlayer() : view === 'forum' ? renderForum(game)
-          : view === 'shop' ? renderShop(game, phone) : view === 'wallet' ? renderWallet(game, phone) : renderPublic(game, phone));
+          : view === 'shop' ? renderShop(game, phone) : view === 'wallet' ? renderWallet(game, phone) : view === 'bank' ? SM.BankUI.html(game) : renderPublic(game, phone));
       if (editing?.name) {
         const restored = content.querySelector('[data-space-write], [data-phone-account], [data-phone-call-say], [data-camera], [data-memo]')?.elements.namedItem(editing.name);
         if (restored && editing.said) restored.value = editing.said;
@@ -1088,7 +1092,7 @@
       if (!game.turns.some(turn => turn.status === 'done')) return '第一幕還在生成，可以先看看，寫完再操作。';
       return money ? '劇情還在生成，買東西、送禮和轉帳要等這回合結束。' : '';
     };
-    const moneyActions = { click: ['phone-buy', 'send-gift'], submit: ['phone-transfer', 'phone-gift', 'phone-market'] };
+    const moneyActions = { click: ['phone-buy', 'send-gift'], submit: ['phone-transfer', 'phone-gift', 'phone-market', 'bank-form'] };
     const otherActions = {
       click: ['phone-dial', 'send-photo', 'send-sticker', 'send-poke', 'phone-checkin', 'social-action', 'phone-delete', 'comment-delete', 'phone-retry', 'phone-public', 'phone-room-refresh', 'space-refresh', 'mail-refresh'],
       submit: ['phone-message', 'phone-voice', 'phone-call-say', 'phone-forum', 'live-message', 'trend-comment', 'thread-write', 'space-write', 'web-search']
@@ -1653,6 +1657,12 @@
     dialog.addEventListener('toggle', e => { if (e.target.matches?.('.phone-add-friend')) addFriendOpen = e.target.open; }, true);
     dialog.addEventListener('submit', e => {
       const form = e.target;
+      if (form.matches('[data-bank-form]')) {
+        e.preventDefault();
+        const result = SM.BankUI.submit(form);
+        if (result) { render(); say(result.text); }
+        return;
+      }
       if (form.matches('[data-phone-add-friend]')) {
         e.preventDefault();
         const fields = new FormData(form), name = String(fields.get('name') || '').trim();

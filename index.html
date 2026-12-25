@@ -144,6 +144,7 @@ img.portrait-tile.fixed-value{width:clamp(112px,18vw,144px);height:auto;aspect-r
 .skill-row .num-in::-webkit-inner-spin-button{appearance:none}
 .mini-stats{display:flex;flex-wrap:wrap;gap:14px 24px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line-soft);font-size:14px;color:var(--fg)}
 .mini-stats span,.mini-stats .stat-pill{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.level-note{margin-top:8px;line-height:1.7}
 .mini-stats .stat-num{width:54px;padding:4px 6px;text-align:center;font-size:14px}
 .sub-field{margin-top:10px}
 .sub-field .field-head{margin-bottom:6px}
@@ -268,7 +269,7 @@ html.reduce-motion .carousel-card{transition:none}
     <div class="sec-title"><h2>關於本作</h2><div class="en">ABOUT</div></div>
     <p>STAR MAKER 是一款用 AI 說故事的經紀公司經營遊戲。你不是在螢幕外看戲的人，你就是那個經紀人：有自己的來歷、個性，也有見不得光的小秘密。</p>
     <p>你安排行程、接通告、處理成員之間的事，AI 依照你的選擇寫出接下來的劇情，並告訴你數值為什麼這樣變。每個月底有月報，年底看你們在排行榜上走到哪裡。</p>
-    <p class="note">智慧人機互動（HAII）期末專題<br>第 68 組：陳芷姗、吳采澄、吳承柔、丁羿茜</p>
+    <p class="note">HAII（智慧人機互動）課程作品，製作中。</p>
     <p class="note"><strong>製作來源</strong><br>圖片由 Midjourney 生成。<br>音樂由 Suno、Lyria 生成。</p>
   </section>
 
@@ -316,7 +317,7 @@ html.reduce-motion .carousel-card{transition:none}
       <div class="bulk"><button class="btn btn-sm" data-bulk="dice" type="button"><i class="ico ico-rand"></i> 全部隨機</button><button class="btn btn-sm" data-bulk="clear" type="button"><i class="ico ico-clear"></i> 全部清空</button></div>
     </div>
     <div class="field" data-field="manager.name">
-      <div class="field-head"><label class="field-name" for="mgr-name">名字<small>必填</small></label><span class="field-tools"></span></div>
+      <div class="field-head"><label class="field-name" for="mgr-name">名字 *<small>必填</small></label><span class="field-tools"></span></div>
       <input class="text-in" id="mgr-name" maxlength="12" aria-describedby="mgr-note" placeholder="輸入名字，或按右邊的隨機">
       <div role="status" id="mgr-note" style="color:var(--warn)"></div>
     </div>
@@ -345,19 +346,10 @@ html.reduce-motion .carousel-card{transition:none}
 
   <section class="step panel" data-step="3" hidden>
     <div class="step-head">
-      <div><h2>團員</h2><p id="team-note">預設團的四位成員與角色資料已固定。選「自定義」可自行組隊。</p></div>
-    </div>
-    <div class="team-pick" id="team-pick" role="group" aria-label="團體選擇"></div>
-    <div id="member-note" role="status" style="color:var(--warn)"></div>
-    <div id="members"></div>
-    <button class="btn" id="add-member" hidden style="width:100%" type="button">＋ 新增團員</button>
-  </section>
-
-  <section class="step panel" data-step="4" hidden>
-    <div class="step-head">
-      <div><h2>團體</h2><p>設定團名、路線和團內氣氛。</p></div>
+      <div><h2>團體</h2><p>先選團，再設定團名、路線和團內氣氛。</p></div>
       <div class="bulk"><button class="btn btn-sm" data-bulk="dice" type="button"><i class="ico ico-rand"></i> 全部隨機</button><button class="btn btn-sm" data-bulk="clear" type="button"><i class="ico ico-clear"></i> 全部清空</button></div>
     </div>
+    <div class="team-pick" id="team-pick" role="group" aria-label="團體選擇"></div>
     <div class="field" data-field="group.name">
       <div class="field-head"><span class="field-name">團名</span><span class="field-tools"></span></div>
       <input class="text-in" id="group-name" maxlength="30" placeholder="輸入團名，或按右邊的隨機">
@@ -369,7 +361,7 @@ html.reduce-motion .carousel-card{transition:none}
     </div>
     <div id="company-fields" hidden>
     <div class="field" data-field="company.name">
-      <div class="field-head"><label class="field-name" for="company-name">公司名稱<small>必填</small></label><span class="field-tools"></span></div>
+      <div class="field-head"><label class="field-name" for="company-name">公司名稱 *<small>必填</small></label><span class="field-tools"></span></div>
       <input class="text-in" id="company-name" maxlength="30" aria-describedby="company-note" placeholder="輸入名稱，或按右邊的隨機">
       <div role="status" id="company-note" style="color:var(--warn)"></div>
     </div>
@@ -382,6 +374,15 @@ html.reduce-motion .carousel-card{transition:none}
       <input class="text-in" id="company-background" maxlength="300" placeholder="輸入公司背景">
     </div>
     </div>
+  </section>
+
+  <section class="step panel" data-step="4" hidden>
+    <div class="step-head">
+      <div><h2>團員</h2><p id="team-note">預設團的四位成員與角色資料已固定。到上一頁選「自定義」可自行組隊。</p></div>
+    </div>
+    <div id="member-note" role="status" style="color:var(--warn)"></div>
+    <div id="members"></div>
+    <button class="btn" id="add-member" hidden style="width:100%" type="button">＋ 新增團員</button>
   </section>
 
   <section class="step panel" data-step="5" hidden>
@@ -410,7 +411,7 @@ html.reduce-motion .carousel-card{transition:none}
   <section class="step panel done-box" data-step="done" hidden>
     <h2 class="gradient-text" style="font-family:var(--font-display);font-size:32px;margin:0">READY</h2>
     <p id="done-text"></p>
-    <p class="note">開局資料已經存好（自動存檔），可以先看看第一回合會送給 AI 的內容。</p>
+    <p class="note">主畫面還在製作中。開局資料已經存好（自動存檔），可以先看看第一回合會送給 AI 的內容。</p>
     <div class="actions">
       <button class="btn btn-primary" id="btn-peek-prompt" type="button">看第一回合的 prompt</button>
       <button class="btn" id="btn-restart" type="button">重新設定</button>
@@ -432,6 +433,7 @@ html.reduce-motion .carousel-card{transition:none}
 <script src="js/core/state.js"></script>
 <script src="js/core/contracts.js"></script>
 <script src="js/core/world.js"></script>
+<script src="js/core/bank.js"></script>
 <script src="js/core/preset.js"></script>
 <script src="js/core/vertex.js"></script>
   <script src="js/core/api.js"></script>

@@ -106,6 +106,8 @@ button{font-family:inherit}
 .app[data-skin="c"] .brand span{background:var(--accent);color:#fff;padding:0 6px}
 .tchip{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
 .tchip b{font-size:15px}
+.tchip[hidden]{display:none}
+.tchip small{font-size:11px;color:var(--muted)}
 .ctrl{display:flex;flex-direction:column;gap:3px}
 .ctrl select{font:inherit;font-size:13px;color:var(--fg);background:var(--surface-2);border:1px solid var(--line);border-radius:calc(var(--radius)/2);padding:4px 8px}
 .app[data-skin="c"] .ctrl select{border:2px solid #111;border-radius:0}
@@ -201,6 +203,19 @@ button{font-family:inherit}
 .map-panel .map-place.picked,.map-panel [aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .map-panel .map-place.picked{padding-inline:9px}
 .map-acts{display:flex;flex-wrap:wrap;gap:6px}
+.bank-desk{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:10px;align-items:start}
+.bank-card{display:grid;gap:9px;padding:12px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:14px;background:color-mix(in srgb,currentColor 7%,transparent);min-width:0}
+.bank-card h3,.bank-card dl,.bank-card dd,.bank-desk p{margin:0}
+.bank-card h3{font-size:15px}
+.bank-card dl{display:grid;gap:4px;font-size:13px}
+.bank-card dl div{display:flex;justify-content:space-between;gap:10px}
+.bank-card dd{font-weight:700;font-variant-numeric:tabular-nums}
+.bank-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:end}
+.bank-form label{display:grid;gap:4px;font-size:12px}
+.bank-form input{box-sizing:border-box;width:100%;min-width:0;font:inherit;font-size:14px;color:inherit;background:color-mix(in srgb,currentColor 9%,transparent);border:1px solid color-mix(in srgb,currentColor 32%,transparent);border-radius:9px;padding:6px 9px}
+.bank-note{font-size:12px;line-height:1.6;opacity:.8}
+.bank-desk>.bank-note{grid-column:1/-1}
+.bank-warn{font-size:12px;line-height:1.6;padding:7px 9px;border-radius:9px;background:#d4344d;color:#fff}
 .map-funds{grid-column:1/-1;margin:0;font-size:13px}
 .faces{display:flex;gap:2px}
 .face{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;color:#fff;font-weight:700;border:2px solid var(--surface)}

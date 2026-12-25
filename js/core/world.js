@@ -30,7 +30,8 @@
       { name: LUXURY, actions: ['拜訪業內人士', '私下會面'] }] },
     { name: '生活區', x: 73, y: 75, places: [
       { name: '醫院', actions: ['看診急診', '探病'] },
-      { name: '美容中心', actions: ['皮膚管理', '上鏡急救', '醫美微調與整容'] }] },
+      { name: '美容中心', actions: ['皮膚管理', '上鏡急救', '醫美微調與整容'] },
+      { name: '銀行', bank: true, actions: ['找行員諮詢'] }] },
     // 機場不屬於任何區，單獨放在地圖最外圍（市郊）
     { name: '機場', x: 89, y: 12, places: [{ name: '機場', actions: ['接送機', '外勤出發'] }] }
   ];
@@ -94,9 +95,9 @@
     const team = setup?.team || Object.keys(PRESET_GROUPS).find(key => PRESET_GROUPS[key] === setup?.group?.name);
     return team === 'boy' ? PRESET_GROUPS.girl : team === 'girl' ? PRESET_GROUPS.boy : U.pick(Object.values(PRESET_GROUPS));
   }
-  // 盛景線：沒選的那個預設團在其他公司，一樣上排行榜（12/14 決定兩團都要出現；公司照團體風格配，數字暫定）
+  // 盛景線：沒選的那個預設團在其他公司，一樣上排行榜（12/14 Cicily 決定兩團都要出現；公司照團體風格配，數字暫定）
   const PRESET_HOMES = { boy: '引力娛樂（GRAVITY Ent.）', girl: '晴空娛樂（CLEARSKY Ent.）' };
-  // 富二代線：選預設團時，盛景是另一個預設團；選自定義團時，兩個預設團都在盛景（12/14）
+  // 富二代線：選預設團時，盛景是另一個預設團；選自定義團時，兩個預設團都在盛景（12/14 Cicily）
   function agencyRows(setup) {
     const team = setup?.team || Object.keys(PRESET_GROUPS).find(key => PRESET_GROUPS[key] === setup?.group?.name);
     if (team === 'boy' || team === 'girl') return [[agencyGroup(setup), ...AGENCY_ROW]];
@@ -106,7 +107,7 @@
     const name = agencyGroup(setup), key = Object.keys(PRESET_GROUPS).find(k => PRESET_GROUPS[k] === name);
     return [name, 1500000, PRESET_HOMES[key], 72, 74];
   }
-  // 盛景線：選預設團時，另一個預設團在別家；選自定義團時，兩個預設團都在各自的公司（12/14）
+  // 盛景線：選預設團時，另一個預設團在別家；選自定義團時，兩個預設團都在各自的公司（12/14 Cicily）
   function otherPresetRows(setup) {
     const team = setup?.team || Object.keys(PRESET_GROUPS).find(key => PRESET_GROUPS[key] === setup?.group?.name);
     if (team === 'boy' || team === 'girl') return [otherPresetRow(setup)];
@@ -117,7 +118,7 @@
   const RIVAL_ROW = Object.fromEntries(RIVALS.map(row => [row[0], row]));
   const COMEBACK_CHANCE = 0.3;
   const OUTSIDERS = ['北辰文投', '環城傳媒集團', '夜梟映像', '《MIRROR 鏡界》'];
-  // 對手團每月動態：開局排 1 月，每月結算時排下個月，日子到了才公開（12/15 決定機率和做法）
+  // 對手團每月動態：開局排 1 月，每月結算時排下個月，日子到了才公開（12/15 Cicily 決定機率和做法）
   const RIVAL_LEVELS = ['好', '普通', '小炎上', '中炎上', '大炎上'];
   const RIVAL_COUNT = [[0, 30], [1, 45], [2, 25]]; // 每團每月幾件事（%）
   const RIVAL_TONE = [['好', 60], ['小炎上', 25], ['中炎上', 10]]; // 每件事是好是壞（比例）；「好」包含普通的日常消息。大炎上只從劇情來，程式不抽
@@ -235,7 +236,6 @@
     const yearEnded = monthEnded && date.month === 12;
     // 正式月曆還沒定：先用暫定月曆（一個月 4 週）走到年底，年底一樣可以結算、頒獎
     if (yearEnded && date.year !== 1) return boundary(st, label, fail('pending', '舊存檔已越過第一年，年度結算需確認'));
-    rememberForcedRest(st, date);
     clearTempPlaces(st);
     if (yearEnded) {
       writeDate(w, date);
@@ -285,7 +285,6 @@
     else outcome = nextSlot(st);
     if (outcome.ok) {
       if (!st.世界.已結束) writeDate(st.世界, dateOf(st));
-      rememberForcedRest(st, date);
       world.刻 = tick;
     }
     return outcome;
@@ -450,8 +449,7 @@
       團: name,
       公開消息: published.slice(-6).map(item => `${item.程度 ? `（${item.程度}${item.about ? '・後續' : ''}）` : ''}${String(item.內容).slice(0, 160)}`),
       公開消息總數: published.filter(item => !item.about).length, // 後續跟原本那件事算同一件
-      業內消息: rows.filter(item => item.公開 !== true).slice(-2).map(item => String(item.內容).slice(0, 100)),
-      消息總數: rows.length
+      業內消息: rows.filter(item => item.公開 !== true).slice(-2).map(item => String(item.內容).slice(0, 100))
     };
   }
   // 上個月的中、大炎上：已經算過分，只讓判定 AI 知道風波可能還在
@@ -491,18 +489,6 @@
     return id;
   };
   const demoGigs = () => GIGS.map(g => ({ ...g, id: U.uid('gig'), done: '', status: 'offered' }));
-
-  // 壓力滿了不再強制休息（12/14 決定），保留函式讓舊的呼叫不用改
-  function rememberForcedRest(st, date) {
-    return;
-    const w = st.世界;
-    Object.entries(st.成員 || {}).forEach(([name, m]) => {
-      if (m.壓力 !== 100 || has(w.強制休息, name)) return;
-      w.強制休息 ||= {};
-      w.強制休息[name] = { year: date.year, observedDay: date.day, startDay: null, endDay: null,
-        remainingDays: 1, status: 'pending' };
-    });
-  }
 
   function workCheck(st, world, member, type, partnerId, gigId) {
     if (type === '休息') return { allowed: true, status: 'ok' };
@@ -572,7 +558,6 @@
     if (planned && planned.members.length !== request.members.length) return fail('invalid', '通告必須由所有已指派成員執行');
     const state = U.clone(st), nextWorld = U.clone(world);
     writeDate(state.世界, date);
-    rememberForcedRest(state, date);
     const activity = {
       ...planned, id: planned?.id || newId(nextWorld, '活動紀錄', 'activity'),
       type: request.type, members: [...request.members], hours: request.hours, year: date.year,
@@ -635,7 +620,6 @@
     }
     put(nextWorld, '活動紀錄', completed);
     state.世界.目前活動 = null;
-    rememberForcedRest(state, date);
     let contractPayment=null;
     if(activity.gigId){
       setGigStatus(nextWorld,activity.gigId,'completed',{tailStatus:'pending'});
@@ -744,7 +728,6 @@
     if (!Number.isFinite(st.公司?.資金) || !Number.isFinite(world.本月收入)) return fail('invalid', '公司帳務資料無效');
     const state = U.clone(st), nextWorld = U.clone(world), nextOffer = nextWorld.通告[gi];
     writeDate(state.世界, date);
-    rememberForcedRest(state, date);
     const gigId = offer.id || newId(nextWorld, '通告紀錄', 'gig');
     const activity = { id: newId(nextWorld, '活動紀錄', 'activity'), type, members: [...members], year: date.year,
       day, hours: null, slot: offer.slot, status: 'planned', gigId, officialShow: true };
@@ -771,8 +754,8 @@
   }
 
   // ---------- 事件 ----------
-  const EVENT_TYPES = ['取消', '遲到', '缺席', '醜聞', '過量工作', '封殺'];
-  const CONFIRMED_FACTS = { 醜聞: 'publishedScandal', 過量工作: 'confirmedOverwork', 封殺: 'confirmedBlacklisting' };
+  const EVENT_TYPES = ['取消', '遲到', '缺席', '醜聞', '封殺'];
+  const CONFIRMED_FACTS = { 醜聞: 'publishedScandal', 封殺: 'confirmedBlacklisting' };
 
   function eventContext(st, world, event) {
     const date = dateOf(st);
@@ -870,7 +853,6 @@
         delete state.世界.通告行程?.[activity.gigId];
       }
     }
-    rememberForcedRest(state, context.date);
     return success(state, nextWorld, { event: settled, applied: result.applied || [],
       rejected: result.rejected || [], warnings: result.warnings || [] });
   }
@@ -951,6 +933,10 @@
     const rank = myRank(st, world);
     publishRivals(st, world, { year, month, date: 99 });
     const tired = Object.entries(st.成員).sort((a, b) => b[1].壓力 - a[1].壓力)[0];
+    // 先還公司貸款，剩下的才算分紅；薪水或分紅入帳後再扣私人還款（公司已經破產就不扣了）
+    const loan = SM.Bank.settleCompany(st, world, year, month);
+    const personalPay = settlePersonalPay(st, world);
+    const privateLoan = st.公司.資金 < 0 ? null : SM.Bank.settlePersonal(st, world, personalPay.amount, year, month);
     // 下個月有沒有團回歸：先抽有沒有（暫定 30%），有的話從今年還沒回歸過的對手團抽 1 或 2 團（各半）
     const returned = (world.今年回歸 ||= {})[year] ||= [];
     // 這個月爆過大炎上的團，下個月不抽它回歸
@@ -965,12 +951,18 @@
     }
     returned.push(...comeback.filter(name => !returned.includes(name)));
     const ev = world.本月事件.slice(-3);
+    if (privateLoan?.口碑) {
+      const news = `討債的找上公司，媒體爆出${st.經紀人.姓名}欠債不還。`;
+      if (ev.length === 3) ev.shift();
+      ev.push(news); world.本月事件.push(news);
+    }
     comeback.forEach(name => { if (ev.length < 3) ev.push(`${name} 宣布下個月回歸。`); });
     const r = {
       m: month, y: year, rank, rd: Number.isInteger(rank) && Number.isInteger(world.上月名次) ? world.上月名次 - rank : null, prev: world.上月名次 ?? null,
       fans: st.團體.粉絲, fd: st.團體.粉絲 - world.月初粉絲,
       inc: world.本月收入, rep: st.團體.口碑, repd: st.團體.口碑 - world.月初口碑,
-      personalPay: settlePersonalPay(st, world),
+      ...(loan ? { loan } : {}), ...(privateLoan ? { privateLoan } : {}),
+      personalPay,
       annualEvents: world.本月事件.slice(),
       rivalNews: rivalMonthNews(world, year, month),
       ev, comeback, nowBack: [...(st.世界.本月回歸 || [])], tired: tired ? `${tired[0]}（壓力 ${tired[1].壓力}）` : '',
@@ -1236,11 +1228,9 @@
           Object.values(w.通告行程 || {}), w.目前活動 ? [w.目前活動] : []]) {
           entries.forEach(entry => rebase(entry, 'day'));
         }
-        Object.values(w.強制休息 || {}).forEach(entry => rebase(entry, 'observedDay'));
       }
     }
     writeDate(w, date);
-    rememberForcedRest(st, date);
   }
 
   function migratePair(st, world, setup) {

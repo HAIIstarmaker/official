@@ -68,6 +68,7 @@
     <button class="brand brand-home" type="button" id="main-brand" aria-label="STAR MAKER，回首頁"><span>STAR MAKER</span><small>頂流製造計畫</small></button>
     <div class="top-stats">
       <div class="tchip"><span class="label">公司資金</span><b id="cash"></b></div>
+      <div class="tchip" id="debt-chip" hidden><span class="label">公司負債</span><b id="debt"></b><small id="debt-next"></small></div>
       <div class="tchip"><span class="label">你的存款</span><b id="personal-cash"></b></div>
     </div>
     <span class="now-playing" data-now-playing hidden></span>
@@ -81,7 +82,7 @@
         <label class="ctrl"><span class="label">推進速度</span>
           <select id="speed"><option value="細膩">細膩（約數小時）</option><option value="標準">標準（約半天）</option><option value="快速">快速（約一天）</option></select></label>
         <label class="ctrl"><span class="label">敘事模式</span>
-          <select id="mode"><option value="RP">RP 模式</option><option value="小說">小說模式</option></select></label>
+          <select id="mode"><option value="RP">RP 模式</option><option value="小說">小說模式</option><option value="自訂" id="mode-custom" hidden>自訂（細項在 ⚙ → 預設）</option></select></label>
         <button class="mbtn ghost" id="openfull" type="button">完整設定（AI、存檔⋯）</button>
         <button class="mbtn ghost" id="jumpend" type="button">測試用：直接跳到月底結算</button>
         <button class="mbtn ghost" id="jumpyear" type="button">測試用：直接跳到年底頒獎</button>
@@ -266,6 +267,7 @@
 <script src="js/core/state.js"></script>
 <script src="js/core/contracts.js"></script>
 <script src="js/core/world.js"></script>
+<script src="js/core/bank.js"></script>
 <script src="js/core/preset.js"></script>
 <script src="js/core/vertex.js"></script>
   <script src="js/core/api.js"></script>
@@ -278,6 +280,7 @@
 <script src="js/core/phone.js"></script>
 <script src="預設/starmaker-預設.js"></script>
 <script src="世界書/starmaker-世界書.js"></script>
+<script src="js/ui/bank-ui.js"></script>
 <script src="js/ui/worldbook-ui.js"></script>
 <script src="js/ui/drawer.js"></script>
 <script src="js/ui/fullscreen.js"></script>

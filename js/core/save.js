@@ -44,6 +44,7 @@
             ['通告', '月報', '年報'].some(key => Array.isArray(world[key]) && world[key].some(item => !U.isObj(item))) ||
             ['活動紀錄', '事件紀錄', '通告紀錄'].some(key => world[key] != null && (!U.isObj(world[key]) ||
               Object.values(world[key]).some(entry => !U.isObj(entry))))) errs.push('世界紀錄格式不完整');
+        else if (SM.Bank && !SM.Bank.valid(world.銀行)) errs.push('銀行紀錄格式不完整');
       }
     }
     return errs;

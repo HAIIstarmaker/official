@@ -268,7 +268,7 @@
     const adv = !!S.get('preset.showAdvanced');
     return sec('story', '故事怎麼寫', '遊戲中修改，下一回合生效', `
       <div class="row"><div class="lab">藝人互動文風</div>${chipGroup('story.interactionStyle', ['沙雕輕鬆風', '溫馨治癒風'])}</div>
-      <div class="row"><div class="lab">敘事模式</div>${chipGroup('story.mode', ['RP', '小說'])}</div>
+      <div class="row"><div class="lab">敘事模式 <span class="note">${S.modeAdjusted() ? `已調整（跟 ${esc(S.get('story.mode'))} 預設不同）` : '選了會套用那組預設，細項在 ⚙ → 預設（進階）裡調'}</span></div>${chipGroup('story.mode', ['RP', '小說'])}${S.modeAdjusted() ? `<button class="btn btn-sm" type="button" id="sm-mode-reset" style="margin-top:6px">還原 ${esc(S.get('story.mode'))} 預設</button>` : ''}</div>
       <div class="row"><div class="lab">推進速度</div>${chipGroup('story.speed', ['細膩', '標準', '快速'])}</div>
       <div class="row"><div class="lab">情感濃度 <span class="note">沙盒模擬用，越高越容易發生意料之外的戀愛關係</span></div>${chipGroup('story.emotion', ['低', '中', '高'], { 低: '低（都給我守豆德）', 中: '中（正常戀愛發展）', 高: '高（我嗑的cp是真的嗎）' })}</div>
       <div class="row"><div class="lab">攻略難度 <span class="note">好感累積的快慢，團員和其他角色都適用</span></div>${chipGroup('story.affinityPace', ['細水長流', '自然升溫', '甜寵模式'])}</div>
@@ -560,6 +560,8 @@
       S.set(g.dataset.chips, JSON.parse(b.dataset.val));
       if (g.dataset.chips === 'display.skin') S.set('display.pal', 1); // 換樣式時配色回到第一套
     }));
+    const modeReset = $('#sm-mode-reset', body);
+    if (modeReset) modeReset.addEventListener('click', () => S.set('story.mode', S.get('story.mode')));
     $$('[data-range]', body).forEach(r => {
       r.addEventListener('input', () => {
         const unit = r.dataset.range === 'memory.recentTurns' ? ' 回合' : r.dataset.range.startsWith('memory.mergeL') ? ' 筆' : '';

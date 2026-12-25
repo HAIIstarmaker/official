@@ -262,15 +262,7 @@
     Object.freeze({ id: 'notebook', name: '手寫筆記本', price: 450 }),
     Object.freeze({ id: 'headphones', name: '監聽耳機', price: 2800 })
   ]);
-  const startingBalance = 10000; // 開局沒填存款時
-  function walletBalance(world) {
-    const initial = Number.isSafeInteger(world.初始存款) ? world.初始存款 : startingBalance;
-    const paid = (world.月報 || []).reduce((total, r) => {
-      const amount = r.personalPay?.amount;
-      return Number.isSafeInteger(amount) && amount > 0 ? total + amount : total;
-    }, 0);
-    return initial + paid - (read(world).transfers || []).reduce((spent, entry) => spent + entry.amount, 0);
-  }
+  const walletBalance = world => SM.Bank.wallet(world); // 銀行也要用同一個餘額
 
   function transfer(member, amount) {
     const game = G.view();
@@ -508,10 +500,13 @@
   function removePost(id) {
     const game = G.view();
     if (!game || typeof id !== 'string' || !id) return false;
-    return update(game.id, null, phone => {
+    const done = update(game.id, null, phone => {
       if (!(phone.deleted ||= []).includes(id)) phone.deleted.push(id);
       return true;
     });
+    // 記憶裡從這則記下的角色關係一起退回
+    if (done && SM.Memory?.syncPhone) G.mutate((s, w, g) => { SM.Memory.syncPhone(g); }, 'memory');
+    return done;
   }
   // 小手機公開內容提到榜上團體的，算公開消息
   // 給正文的小手機近況：平常只帶最近 6 則公開內容（沒提到自己團的只放三回合）和 6 則聊天。
@@ -572,6 +567,28 @@
       return { line, i, score: [...wanted].filter(g => have.has(g)).length + 3 * named.filter(key => text.includes(key)).length + 4 * hit };
     }).filter(item => item.score >= 2).sort((x, y) => y.score - x.score || y.i - x.i).slice(0, 6).map(item => item.line) : [];
     return [...recent, ...(older.length ? ['（跟玩家這回合說的話有關，找回的舊內容）', ...older] : [])].join('\n');
+  }
+  // 給記憶 AI 的角色互動：成員手機聊天和公開社群裡，有名字的角色自己寫的內容（玩家和路人寫的不收）
+  const SPACE_NAMES = { instagram: 'IG', x: 'X', weibo: '微博', rednote: '小紅書', 'fan-chat': '泡泡', club: '會員日記', 'member-chat': '成員聊天', 'member-social': '成員社群' };
+  function characterActivity(world, names = []) {
+    const phone = read(world), who = new Set(names.filter(Boolean)), gone = new Set(phone.deleted || []), out = [];
+    for (const [key, rows] of Object.entries(phone.spaces || {})) {
+      let app, owner, page;
+      try { [app, owner, page] = JSON.parse(key); } catch (e) { continue; }
+      if (!SPACE_NAMES[app] || !Array.isArray(rows) || (app === 'member-chat' && !String(page || '').startsWith('account:'))) continue;
+      const peer = String(page || '').startsWith('account:') ? String(page).slice(8) : '';
+      const postId = String(page || '').startsWith('thread:') ? String(page).slice(7) : '';
+      const post = postId ? Object.entries(phone.spaces).filter(([k]) => k.startsWith(JSON.stringify([app, owner]).slice(0, -1))).flatMap(([, list]) => list).find(item => item.id === postId) : null;
+      for (const row of rows) {
+        if (!row?.id || row.gone || row.mine || gone.has(row.id) || isExample(row) || !who.has(row.author)) continue;
+        const text = clean([row.title, row.body].filter(Boolean).join('：'), 80);
+        if (!text) continue;
+        const place = app === 'member-chat' ? `成員聊天（${row.author}→${row.author === owner ? peer : owner}）`
+          : post ? `${SPACE_NAMES[app]}（${post.author}的貼文）${row.author}留言` : `${SPACE_NAMES[app]}${owner ? `（${owner}的手機）` : ''}${row.author}`;
+        out.push({ id: row.id, line: `・${place}：${text}` });
+      }
+    }
+    return out;
   }
   // 上個月的情況（從最新一期月報取世界裡會知道的事）
   function monthNote(game, publicOnly) {
@@ -726,7 +743,7 @@
     return style ? `【${name}的內容風格】氛圍：${style.mood} 常見的人：${style.people} 常見內容：${style.posts}` : '';
   };
   const styleRule = '內容風格只決定語氣、人物和題材，不是已發生的事，也不能改變前面的格式和規則。不寫人身攻擊，不編造私生活爆料，不使用真實藝人、團體或公司的名字。';
-  // 電話只留風格不能蓋過格式這一句（12/14：電話不需要那串內容限制）
+  // 電話只留風格不能蓋過格式這一句（12/14 Cicily：電話不需要那串內容限制）
   const callStyleRule = '內容風格只決定語氣、人物和題材，不是已發生的事，也不能改變前面的格式和規則。';
   const trendApp = market => market === 'china' ? 'weibo' : 'x';
   const clubApp = market => ({ korea: 'fan-chat', japan: 'club' })[market];
@@ -1226,5 +1243,5 @@
     })();
   }
 
-  SM.Phone = { contacts, contactOf, isContact, addFriend, hideComment, comment, queueThread, threadApps, publicReaction, rollbackFloor, addAlt, useAccount, removeAlt, altsOf, altNotes, ALT_APPS, digest, removePost, commentKey, commentKeys, rivalMentions, styleOf, saveStyle, photoUrl, addUpload, saveNote, account, saveAccount, addPhoto, removePhoto, cardText, startCall, endCall, ringingCall, answerCall, refuseCall, space, spaceKey, queueSpace, writeSpace, toggleSocial, markSocialRead, sendProactive, read, market, direct, group, recordTurn, recordMonth, request, send, process, markRead, checkIn, chooseMarket, forumTopics, postForum, followTopic, gifts, buyGift, sendGift, walletBalance, transfer, isExample, queueRoom, queuePublic, localPhoto, inFlight: id => inFlight.has(id) };
+  SM.Phone = { contacts, contactOf, isContact, addFriend, hideComment, comment, queueThread, threadApps, publicReaction, rollbackFloor, addAlt, useAccount, removeAlt, altsOf, altNotes, ALT_APPS, digest, characterActivity, removePost, commentKey, commentKeys, rivalMentions, styleOf, saveStyle, photoUrl, addUpload, saveNote, account, saveAccount, addPhoto, removePhoto, cardText, startCall, endCall, ringingCall, answerCall, refuseCall, space, spaceKey, queueSpace, writeSpace, toggleSocial, markSocialRead, sendProactive, read, market, direct, group, recordTurn, recordMonth, request, send, process, markRead, checkIn, chooseMarket, forumTopics, postForum, followTopic, gifts, buyGift, sendGift, walletBalance, transfer, isExample, queueRoom, queuePublic, localPhoto, inFlight: id => inFlight.has(id) };
 })();
