@@ -73,7 +73,12 @@
       return ['AUTH', msg];
     }
     if (status === 402) return ['QUOTA', msg];
-    if (status === 429) return has('quota', 'insufficient', 'billing', 'credit', 'balance') ? ['QUOTA', msg] : ['RATE_LIMIT', msg];
+    if (status === 429) {
+      // 沒餘額、當天用完的，等多久都不會過；每分鐘次數滿了（Gemini 的訊息也會寫 quota）等一下就好
+      if (/insufficient|per ?day|daily|limit: 0\b/i.test(bodyText)) return ['QUOTA', msg];
+      if (/per ?minute|(re)?try (again )?in|retryDelay/i.test(bodyText)) return ['RATE_LIMIT', msg];
+      return has('quota', 'billing', 'credit', 'balance') ? ['QUOTA', msg] : ['RATE_LIMIT', msg];
+    }
     if (status === 404) return has('model') ? ['MODEL_NOT_FOUND', msg] : ['NOT_FOUND', msg];
     if (status === 408 || status === 504 || status === 524) return ['TIMEOUT', msg];
     if (status === 413) return ['CONTEXT_LENGTH', msg];
@@ -87,6 +92,14 @@
     }
     if (status === 529 || status >= 500) return ['SERVER', msg];
     return ['UNKNOWN', `HTTP ${status} ${msg}`];
+  }
+
+  // 伺服器說要等多久：先看 Retry-After，沒有就從訊息裡找（「retry in 32.5s」「"retryDelay": "32s"」）
+  function retryAfter(res, text) {
+    const ra = Number(res.headers.get('retry-after'));
+    if (Number.isFinite(ra) && ra > 0) return ra * 1000;
+    const m = String(text || '').match(/(?:try (?:again )?in|retryDelay"?\s*:\s*"?)\s*([\d.]+)\s*(ms|s|m)/i);
+    return m && +m[1] > 0 ? Math.ceil(+m[1] * { ms: 1, s: 1000, m: 60000 }[m[2].toLowerCase()]) : null;
   }
 
   // ---------- 錯誤紀錄 ----------
@@ -176,8 +189,7 @@
     }
     if (!res.ok) {
       const [code, msg] = classifyHttp(res.status, text);
-      const ra = Number(res.headers.get('retry-after'));
-      throw new ApiError(code, msg, { status: res.status, retryAfterMs: Number.isFinite(ra) && ra > 0 ? ra * 1000 : null });
+      throw new ApiError(code, msg, { status: res.status, retryAfterMs: retryAfter(res, text) });
     }
     try { return { json: JSON.parse(text), status: res.status }; }
     catch (e) { throw new ApiError('BAD_RESPONSE', text.slice(0, 300), { status: res.status }); }
@@ -201,8 +213,7 @@
       if (!res.ok) {
         const text = await res.text().catch(() => '');
         const [code, msg] = classifyHttp(res.status, text);
-        const ra = Number(res.headers.get('retry-after'));
-        throw new ApiError(code, msg, { status: res.status, retryAfterMs: Number.isFinite(ra) && ra > 0 ? ra * 1000 : null });
+        throw new ApiError(code, msg, { status: res.status, retryAfterMs: retryAfter(res, text) });
       }
       const type = res.headers.get('content-type') || '';
       if (!res.body || !/event-stream/i.test(type)) {
@@ -234,6 +245,31 @@
     } finally {
       clearTimeout(timer);
       if (signal) signal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  function pause(ms, signal) {
+    return new Promise((resolve, reject) => {
+      const abort = () => { clearTimeout(timer); reject(new ApiError('ABORTED')); };
+      const timer = setTimeout(() => { signal?.removeEventListener('abort', abort); resolve(); }, ms);
+      if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
+    });
+  }
+
+  // 防 429：遇到「請求太頻繁」就打開，所有 AI 請求先排隊等，等完加上預設的「防 429 擾動」自動再送；有一個送成功就關掉
+  const guard = { on: false, until: 0, waits: [5000, 10000, 20000, 30000], max: 60000 }; // 伺服器要等超過 max 就不等，直接報錯
+  async function through429(fn, action, signal) {
+    for (let n = 0; ; n++) {
+      while (guard.until > Date.now()) await pause(guard.until - Date.now(), signal);
+      try { const value = await fn(); guard.on = false; guard.until = 0; return value; }
+      catch (e) {
+        if (e?.code !== 'RATE_LIMIT') throw e;
+        e.attempts = n + 1;
+        if (n >= guard.waits.length || e.retryAfterMs > guard.max || signal?.aborted) { guard.on = false; guard.until = 0; throw e; }
+        const wait = Math.max(guard.waits[n], e.retryAfterMs || 0);
+        guard.on = true; guard.until = Math.max(guard.until, Date.now() + wait);
+        bus.emit('wait', { action, wait });
+      }
     }
   }
 
@@ -437,10 +473,12 @@
     try {
       checkConf(c, model || '');
       await auth(c, opts.signal);
-      const raw = await withRetry(async () => {
+      const plain = messages;
+      const send = () => { const extra = guard.on && SM.Preset?.text429?.(); messages = extra ? plain.map((m, i) => i ? m : { ...m, content: extra + '\n\n' + m.content }) : plain; return withRetry(async () => {
         try { return await once(); }
         catch (e) { if (opts.signal?.aborted) throw new ApiError('ABORTED'); if (adaptParams(e, model)) return await once(); throw e; }
-      }, opts.retries ?? (target === 'narrator'||opts.monthly ? 0 : c.retries), opts.signal, opts.onRetry);
+      }, opts.retries ?? (target === 'narrator'||opts.monthly ? 0 : c.retries), opts.signal, opts.onRetry); };
+      const raw = await (opts.retries === 0 ? send() : through429(send, action, opts.signal)); // 測試連線不等，馬上報結果
       const result = { ...raw, reasoning: ownThinking(raw.text, raw.reasoning) };
       const ms = Math.round(performance.now() - t0);
       Log.add({ ok: true, action, provider: logProv(c), model, ms, detail: `${result.text.length} 字，結束原因 ${result.finish}${result.truncated ? '（被長度上限截斷）' : ''}${result.streamed ? '，串流' : ''}，${raw.reasoning ? `模型另外送了思考 ${raw.reasoning.length} 字${result.reasoning ? '' : '（不顯示）'}` : '模型沒有另外送思考'}，正文裡${/<(thinking|think)>/i.test(result.text) ? '有' : '沒有'} <thinking>` });
@@ -465,5 +503,5 @@
   }
 
   const bus = U.emitter();
-  SM.API = { PROVIDERS, ROLE_LABEL, ERR, ApiError, classifyHttp, normalizeUrl, conf, listModels, chat, test, Log, redact, onLog: fn => bus.on('log', fn) };
+  SM.API = { PROVIDERS, ROLE_LABEL, ERR, ApiError, classifyHttp, normalizeUrl, conf, listModels, chat, test, Log, redact, guard, onLog: fn => bus.on('log', fn), onWait: fn => bus.on('wait', fn) };
 })();

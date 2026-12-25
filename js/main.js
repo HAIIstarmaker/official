@@ -5,7 +5,7 @@
   const SM = window.SM, U = SM.util, S = SM.Settings, W = SM.World, G = SM.Game;
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const esc = U.esc;
-  const fmt = n => Number(n || 0).toLocaleString('en-US');
+  const fmt = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 4 });
   // 存檔可能是別人給的：會畫進畫面的顏色和數字，先確認格式再用
   const col = c => (typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#8fd3ff');
   const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -55,7 +55,7 @@
   function requestIssue(request) {
     if (!request || !Array.isArray(request.members) || !request.members.length || new Set(request.members).size !== request.members.length || request.members.some(n => !Object.prototype.hasOwnProperty.call(st().成員, n))) return '請選擇有效成員。';
     if (!Number.isFinite(request.hours) || request.hours <= 0) return '請填入正數的實際活動時長。';
-    if (!Number.isInteger(request.hours)) return '小數小時的結算規則尚待確認。';
+    if (!Number.isInteger(request.hours * 2)) return '時間最小單位是半小時。';
     if (!activityReady()) return '活動功能沒有載入完整，現在不能執行或結算。';
     return '';
   }
@@ -75,19 +75,18 @@
   }
   function activityInput(r) {
     const gig=game().world.通告紀錄?.[r.gigId];
-    return '執行已確認活動：' + r.members.join('、') + '，' + r.type + '，實際時長 ' + r.hours + ' 小時。'+(gig?'通告：'+gig.n+'。'+(gig.task?'本集任務：'+gig.task+'。':''):'')+'依目前活動資料敘事，未完成不得宣稱完成。';
+    return r.members.join('、') + (gig ? '去跑通告「' + gig.n + '」。' + (gig.task ? '本集任務：' + gig.task + '。' : '') : '去做' + r.type + '。');
   }
-  function startActivity(request) {
+  function startActivity(request, opts = {}) {
     if (busy || rejectEnded()) return;
     const r = inspectActivity(request);
-    if (!resultOK(r)) { $('#activity-status').textContent = resultMessage(r); toast(resultMessage(r)); return; }
+    if (!resultOK(r)) { toast(resultMessage(r)); return; }
     const exhausted = r.eligibility.filter(member => member.status === 'stage-collapse');
     if (exhausted.length && !window.confirm(exhausted.length === 1
       ? '該成員體力為 0，確定要開始活動嗎？'
       : `${exhausted.map(({ member }) => member).join('、')}的體力為 0，確定要開始活動嗎？`)) return;
-    $('#activity-status').textContent = '已確認：' + request.members.join('、') + '・' + request.type + '・' + request.hours + ' 小時';
     closeSheet();
-    return runTurn(activityInput(request), {activityRequest: U.clone(request)});
+    return runTurn(opts.input || activityInput(request), {...opts.turn, activityRequest: U.clone(request)});
   }
   // For UI-only requests, copying core results back via Game.mutate preserves autosave.
   // Never copy a failed or incomplete result into live state.
@@ -324,8 +323,23 @@
     $('#delmode').setAttribute('aria-pressed', String(delMode)); $('#delmode').textContent = delMode ? '完成刪除' : '刪除樓層';
     $('#regen').hidden = !(last && last.status === 'done') || busy || endedGame() || !!last?.contractTurn;
   }
+  // 今天行程的快捷按鈕：程式照行程表排，和 AI 給的選項分開
+  function renderQR(g) {
+    const list = g.turns.some(t => t.status === 'done') && !endedGame() ? W.quickReplies(g) : [], el = $('#qr');
+    el.hidden = !list.length;
+    el.innerHTML = list.length ? '<span>今天行程</span>' : '';
+    list.forEach(q => { const b = document.createElement('button'); b.className = 'opt'; b.type = 'button'; b.textContent = q.label; b.disabled = busy; b.onclick = () => runQR(q); el.appendChild(b); });
+  }
+  function runQR(q) {
+    if (busy || rejectEnded()) return;
+    const s = st(), place = W.ACT[q.act], moveTo = place && place !== s.世界.目前地點 ? place : '';
+    const turn = moveTo ? { moveTo } : {};
+    if (q.kind === 'gig') return executeGig(q.gi, { input: q.input, turn });
+    return startActivity({ type: q.act, ...(q.songId ? { songId: q.songId } : {}), members: [...q.members], hours: q.hours, day: s.世界.年內日, slot: s.世界.時段 }, { input: q.input, turn });
+  }
   function setOpts() {
-    const g = game(), done = g.turns.filter(t => t.status === 'done'), last = done[done.length - 1];
+    const g = game(); renderQR(g);
+    const done = g.turns.filter(t => t.status === 'done'), last = done[done.length - 1];
     const list = [];
     if (endedGame()) { $('#opts').textContent = '本年度已結束，請查閱月報／年度結算或存檔。'; return; }
     (last ? last.options : []).forEach(o => list.push({ l: o, go: () => runTurn(o) }));
@@ -486,19 +500,9 @@
       if (opts.hideInput) t.hideInput = true;
       t.uiTurnOpts = {hideInput:!!opts.hideInput,noAdvance:!!opts.noAdvance,noEvent:!!opts.noEvent,...(opts.moveTo ? {moveTo:opts.moveTo} : {})};
     },'turn-start');
-    let gigsTold = false;
     let narrative = '', options = [], streamed = false, thinking = '', waitedLong = false; // 等超過 20 秒（模型有在想）卻沒收到思考：留一個說明
     try {
       const p = SM.Prompt.compose('narrator', input, '', { moveFrom });
-      // 第一幕，以及每次換新通告後的第一個回合，告訴劇情 AI 有哪些可以接；正式活動和取消通告的回合不附，留到下一回合
-      if (opts.opening || (!request && !eventReq && game().world.新通告待提)) {
-        const offers = game().world.通告.filter(x => !x.done && !x.programId && !W.gigPassed(st(),x))
-          .map(x => ({名稱:x.n,類型:x.type,時間:W.gigWhen(st(),x),適合定位:x.fit,適配成員:Object.keys(st().成員).filter(n=>SM.Contracts.matchesFit(st().成員[n],x))}));
-        gigsTold = true;
-        const info = !offers.length ? '' : '本月可接一般通告（尚未承接，以下為資料）：'+JSON.stringify(offers)+'\n可以讓身邊的人自然提起，也可以不提。不要寫成已經接下，接不接由'+(st().經紀人?.姓名 || '經紀人')+'決定。';
-        if (info && p.messages.at(-1)?.role === 'user') p.messages.at(-1).content += '\n'+info;
-        else if (info) p.messages.push({role:'user',content:info});
-      }
       // 等 AI 的時候：一送出就顯示「思考中…（已等幾秒）」，點開看目前收到的思考；正文開始出來後改叫「思考過程」
       const started = Date.now();
       let liveText = '', liveReason = '';
@@ -581,6 +585,7 @@
     }
     if (strict && (judgeErr || ctrl.signal.aborted)) { rollbackActivity(errorText(judgeErr),ctrl.signal.aborted); return; }
     let judgment, friendsBefore = null;
+    const leveled = (game().world.突破紀錄 || []).length;
     try {
       friendsBefore = new Set(SM.Phone.contacts(game()).map(c => c.name));
       judgment = G.completeTurn(id, { narrative, options, judgeText: judgeText == null ? '' : judgeText, ...(activityId ? {activityId} : {}), ...(events.length ? {events} : {}),advanceHint:{speed:S.get('story.speed'),noAdvance:!!opts.noAdvance} });
@@ -596,8 +601,6 @@
           rollbackActivity('活動判定未通過檢查，這次活動已撤回。請按「重新確認並再試一次」重新判定。原因：' + resultMessage(judgment));
           return;
         }
-        if (selectedGig?.gigId === request.gigId) selectedGig = null;
-        $('#activity-status').textContent = '已完成結算：' + (request.members || []).join('、') + '・' + request.type;
       }
     } catch(e) {
       if (strict) { rollbackActivity(errorText(e)); return; }
@@ -608,9 +611,8 @@
     try {
     G.mutate((s, w, g) => {
       const t = g.turns.find(x => x.id === id);
-      if (gigsTold) delete w.新通告待提; // 這回合寫成功才算提過；撤回或重新生成會跟著退回
       if (judgeErr) { t.judge.ok = false; t.judge.error = `${judgeErr.title}（${judgeErr.code}）`; }
-      adv = s.世界.已結束 ? {label:'遊戲結束',gameEnded:true} : opts.noAdvance ? { label: '不變', monthEnded: false } : W.advance(s, w, S.get('story.speed'), t.judge.time);
+      adv = s.世界.已結束 ? {label:'遊戲結束',gameEnded:true} : opts.noAdvance ? { label: '不變', monthEnded: false } : W.advance(s, w, S.get('story.speed'), t.judge.time, !!request?.gigId || !!(t.storyWork && !game().world.活動紀錄?.[t.storyWork]?.spot));
       t.timeLabel = adv.label;
       // 本月大事（照 demo：「成員：正文第一句」），重複的不記
       const first = (narrative.split(/[。！？\n]/)[0] || '').trim();
@@ -623,11 +625,13 @@
       renderAll(); toast('已完成結算，時間推進失敗：'+errorText(e)); return;
     }
     try {
-      renderAll();
+      renderAll(); tellLevelUp(leveled);
+      if (adv.gigWait) toast(adv.label);
       await finishBoundary(adv);
       // 劇情裡交換了聯絡方式：直接加進手機好友，並跳出「已添加 ○○ 為好友」的提示
       const added = (game().turns.find(t => t.id === id)?.addFriend || []).map(f => f.name).filter(n => friendsBefore && !friendsBefore.has(n) && SM.Phone.isContact(game(), n));
       if (added.length) toast(`已添加 ${added.join('、')} 為好友`);
+      SM.Phone.recordLives();
       if (!endedGame()&&!opts.noEvent&&SM.Phone.recordTurn(id)&&!ctrl.signal.aborted&&!pendingMonth()) SM.Phone.sendProactive();
       if(!ctrl.signal.aborted&&!pendingMonth()&&!endedGame()) SM.Memory.afterTurn().catch(e => toast('記憶整理失敗（下回合會再試）：' + (e.title || e.message)));
     } catch(e) { toast('結算報告待處理：' + errorText(e)); }
@@ -718,15 +722,23 @@
     if (move) $('#turn-note').textContent = '';
     return move && text.includes(`轉移至「${move.label}」`) && st().世界.目前地點 !== move.name ? move.name : '';
   }
+  // 能力突破時跳一次通知
+  function tellLevelUp(from) {
+    (game()?.world.突破紀錄 || []).slice(from).forEach(x => toast(`${x.成員}的${x.能力}突破了！${x.從} → ${x.到}`));
+  }
   async function endDay() {
     if (busy || rejectEnded()) return;
+    const waiting = W.waitingGigs(st(), game().world).map(a => `${a.members.join('、')}「${game().world.通告紀錄[a.gigId]?.n || a.type}」`);
+    if (waiting.length && !window.confirm(`今天還有通告沒跑：${waiting.join('；')}。現在結束今天會算缺席，確定嗎？`)) return;
+    const leveled = (game().world.突破紀錄 || []).length;
     let adv,stopped=false;
     lock(true);
     try {
       G.mutate((s,w) => { adv = W.endDay(s,w); });
       if (!adv || adv.ok === false || ['pending','invalid','duplicate'].includes(adv.status)) { toast(resultMessage(adv)); if(adv?.contractDue)$('#nav [data-view="gigs"]')?.click(); return; }
       note(W.timeText(st()));
-      renderAll();
+      SM.Phone.recordLives();
+      renderAll(); tellLevelUp(leveled);
       await finishBoundary(adv);
     } catch(e) { toast('時間推進／結算待處理：' + errorText(e)); return; }
     finally { stopped=!!turnCtrl?.signal.aborted; lock(false); renderAll(); }
@@ -1172,12 +1184,16 @@
   let detailName = null;
   function renderCards() {
     const s = st();
-    $('#cards').innerHTML = Object.entries(s.成員).map(([n, m]) => `<button class="card panel" data-m="${esc(n)}"><div style="display:flex;gap:10px;align-items:center"><div class="avatar" style="background:${col(m.顏色)}">${m.頭像 ? `<img referrerpolicy="no-referrer" src="${esc(G.memberPhoto(m.頭像))}" alt="">` : esc(n.slice(-2, -1) || n[0])}</div><div><b>${esc(n)}</b><div class="legend">${esc(W.locOf(s, n))}・${esc(W.actOf(s, n))}</div></div></div><span class="tag">${esc((m.定位 || [])[0] || '未定')}</span><div class="legend">「${esc(m.心聲 || '…')}」</div></button>`).join('');
+    $('#cards').innerHTML = Object.entries(s.成員).map(([n, m]) => `<button class="card panel" data-m="${esc(n)}"><div style="display:flex;gap:10px;align-items:center"><div class="avatar" style="background:${col(m.顏色)}">${m.頭像 ? `<img referrerpolicy="no-referrer" src="${esc(G.memberPhoto(m.頭像))}" alt="">` : esc(n.slice(-2, -1) || n[0])}</div><div><b>${esc(n)}</b><div class="legend card-where">${esc(W.locOf(s, n))}・${esc(W.actOf(s, n))}</div></div></div><span class="tag">${esc((m.定位 || [])[0] || '未定')}</span><div class="legend">「${esc(m.心聲 || '…')}」</div></button>`).join('');
   }
   function memberGigHTML(g,n){
     const rows=W.memberGigs(g.state,g.world,n);
     return rows.length?rows.map(a=>'<div class="legend" style="margin:4px 0">'+esc(W.gigWhen(g.state,a))+'｜<b>'+esc(a.name)+'</b>｜'+(a.status==='running'?'執行中':'已接取')+'</div>').join(''):'<div class="legend">目前沒有待執行通告。</div>';
   }
+  // 能力：無條件捨去到兩位，還沒突破就不會先顯示下一級
+  const skillText = v => String(Math.floor(num(v) * 100 + 1e-6) / 100);
+  const skillHTML = m => Object.entries(m.技能).map(([k, v]) => { const g = W.gateOf(num(v));
+    return `<span>${esc(k)}</span><div class="bar"><i style="width:${num(v)}%"></i></div><b>${W.levelOf(num(v))} ${skillText(v)}</b>${g ? `<small class="gate">正在突破，離 ${g.next} 還差 ${Math.ceil((g.goal - num(v)) * 100 - 1e-6) / 100}</small>` : ''}`; }).join('');
   function renderDetail() {
     const s = st(); if (!detailName || !s.成員[detailName]) detailName = Object.keys(s.成員)[0];
     const n = detailName, m = s.成員[n], di = W.dayIdx(s);
@@ -1186,63 +1202,104 @@
       <label class="ctrl"><span class="label">主要定位</span><select id="possel">${[...new Set([...POS, ...(m.定位 || [])])].map(p => `<option ${p === (m.定位 || [])[0] ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
       <div class="thought">${esc(m.心聲 || '（還沒有心聲）')}</div></div>
       <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
-        <div><h3>能力</h3><div class="stats" style="margin-top:8px">${Object.entries(m.技能).map(([k, v]) => `<span>${esc(k)}</span><div class="bar"><i style="width:${num(v)}%"></i></div><b>${num(v)}</b>`).join('')}</div></div>
+        <div><h3>能力</h3><div class="stats" style="margin-top:8px">${skillHTML(m)}</div></div>
         <div><h3>狀態</h3><div class="stats" style="margin-top:8px"><span>體力</span><div class="bar"><i style="width:${num(m.體力)}%"></i></div><b>${num(m.體力)}</b><span>壓力</span><div class="bar st"><i style="width:${Math.min(100, num(m.壓力))}%;background:var(--bad)"></i></div><b>${num(m.壓力)}</b><span>好感</span><div class="bar"><i class="${num(m.好感度) < 0 ? 'neg' : ''}" style="width:${Math.min(100, Math.abs(num(m.好感度)))}%"></i></div><b>${Math.round(num(m.好感度))}</b></div></div>
         ${m.人設 || m.關係 || (m.個性 || []).length ? `<div class="legend">${esc([m.人設, SM.State.relationLabel(m.關係), (m.個性 || []).join('、')].filter(Boolean).join('｜'))}</div>` : ''}
         <div><h3>已接取通告（日期及時段）</h3>${memberGigHTML(game(),n)}</div>
-        <div><h3>個人行程（本週）</h3><div class="week" style="margin-top:8px">${W.DAYS.map((d, i) => `<label class="day ${i === di ? 'today' : ''}"><span class="dh">${d}${i === di ? '・今天' : ''}</span><select data-d="${i}">${W.ACTS.map(a => `<option ${a === m.行程[i] ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`).join('')}</div></div>
+        <div><h3>這週行程</h3><div class="tablewrap" style="margin-top:8px"><table class="sched mini"><thead><tr><th></th>${W.DAYS.map((d, i) => `<th class="${i === di ? 'today' : ''}">${d}</th>`).join('')}</tr></thead><tbody>${W.SLOTS.map((t, k) => `<tr><td>${t}</td>${W.DAYS.map((_, i) => `<td class="${i === di ? 'today' : ''}">${esc(cellInfo(s, n, i, k, true).text)}</td>`).join('')}</tr>`).join('')}</tbody></table></div><button class="mbtn ghost" type="button" id="editplan" style="margin-top:8px">改行程</button></div>
       </div>`;
     $('#possel').onchange = e => { if (busy || rejectEnded()) return; G.mutate(s2 => { const l = s2.成員[n].定位 || []; s2.成員[n].定位 = [e.target.value, ...l.filter(x => x !== e.target.value)]; }); renderAll(); toast(`${n} 的定位改為 ${e.target.value}`); };
-    $$('#detail select[data-d]').forEach(sel => { sel.onchange = () => { if (busy || rejectEnded()) return; G.mutate(s2 => { s2.成員[n].行程[+sel.dataset.d] = sel.value; }); renderAll(); toast(`${n} ${W.DAYS[sel.dataset.d]} → ${sel.value}`); }; });
+    $('#editplan').onclick = () => { planWho = n; picked.clear(); $('#nav [data-view="schedule"]').click(); };
   }
   // ---------- 子頁：行程 ----------
+  const dayResultHTML = d => d?.rows?.length ? `<h3>上一天的結果（${num(d.month)}月${num(d.date)}日）</h3>` + d.rows.map(r => `<div class="legend" style="margin:4px 0"><b>${esc(r.成員)}</b>｜${esc(r.行程)}｜${esc(r.結果)}</div>`).join('') : '';
+  // 行程表：左邊選格子，右邊挑活動。planWeek：只改這週；不勾就是每週固定
+  let planWho = '', planWeek = false, planSongId = '', songBy = ''; const picked = new Set();
+  const ACT_GROUPS = [['培訓', 'train', ['舞蹈練習', '聲樂練習']], ['公司活動', 'work', ['創作', '直播', '公司會議']], ['作品製作', 'song', ['錄音']], ['休息', 'rest', ['休息', '自由活動']]];
+  const ACT_EFFECT = { 舞蹈練習: '舞蹈', 聲樂練習: '歌唱', 錄音: '歌唱、歌曲進度', 創作: '創作、歌曲進度', 直播: '人氣', 公司會議: '不加能力', 休息: '壓力 ↓ 體力 ↑', 自由活動: '自己安排' };
+  const groupOf = act => ACT_GROUPS.find(g => g[2].includes(act))?.[1] || 'rest';
+  // 某一格現在的樣子：這週會顯示通告和已經過去的格子，每週固定只顯示固定行程
+  function cellInfo(s, name, day, k, week) {
+    const m = s.成員[name], d = W.dateOf(s), passed = week && W.cellPassed(s, day, k);
+    const gig = week && d && W.weekGig(s, game().world, name, d.day - W.dayIdx(s) + day);
+    if (gig) return { text: '通告', kind: 'gig', locked: true, passed, title: `${gig.name}（${gig.slot}）` };
+    const act = week ? W.actAt(s, m, day, k) : W.planAct(m, day, k);
+    const song = week && W.songOf(game().world, W.songAt(s, m, day, k));
+    return { text: song ? `錄《${song.名}》` : act, kind: groupOf(act), locked: passed, passed, title: song ? `錄《${song.名}》` : '' };
+  }
   function renderSched() {
-    const s = st(), di = W.dayIdx(s);
-    renderActivityForm();
-    const th = W.DAYS.map((d, i) => `<th class="${i === di ? 'today' : ''}">${d}</th>`).join('');
-    const team = `<tr class="team"><td>全團</td>${W.DAYS.map((d, i) => `<td class="${i === di ? 'today' : ''}"><select data-team="${i}" aria-label="全團${d}"><option value="">—</option>${W.ACTS.map(a => `<option>${a}</option>`).join('')}</select></td>`).join('')}</tr>`;
-    const rows = Object.entries(s.成員).map(([n, m]) => `<tr><td><b>${esc(n)}</b><div class="legend">${esc((m.定位 || [])[0] || '')}</div></td>${W.DAYS.map((d, i) => `<td class="${i === di ? 'today' : ''}"><select data-m="${esc(n)}" data-d="${i}" aria-label="${esc(n)}${d}">${W.ACTS.map(a => `<option ${a === m.行程[i] ? 'selected' : ''}>${a}</option>`).join('')}</select></td>`).join('')}</tr>`).join('');
-    $('#sched').innerHTML = `<thead><tr><th>成員</th>${th}</tr></thead><tbody>${team}${rows}</tbody>`;
-    $('#scheduled-gigs').innerHTML='<h3>正式通告行程（日期及時段）</h3>'+Object.keys(s.成員).map(n=>'<div style="margin-top:10px"><b>'+esc(n)+'</b>'+memberGigHTML(game(),n)+'</div>').join('');
-    $$('#sched select[data-team]').forEach(sel => { sel.onchange = () => { if (busy || rejectEnded() || !sel.value) return; G.mutate(s2 => Object.values(s2.成員).forEach(m => { m.行程[+sel.dataset.team] = sel.value; })); toast(`全團 ${W.DAYS[sel.dataset.team]} → ${sel.value}`); renderAll(); }; });
-    $$('#sched select[data-m]').forEach(sel => { sel.onchange = () => { if (busy || rejectEnded()) return; G.mutate(s2 => { s2.成員[sel.dataset.m].行程[+sel.dataset.d] = sel.value; }); renderAll(); }; });
+    const s = st(), di = W.dayIdx(s), names = Object.keys(s.成員), all = !names.includes(planWho), who = all ? names : [planWho], m = s.成員[planWho];
+    if (all) planWho = '';
+    $('#plan-who').innerHTML = ['', ...names].map(n => `<button type="button" data-who="${esc(n)}" aria-pressed="${n === planWho}">${esc(n || '全團')}</button>`).join('');
+    $('#plan-scope').innerHTML = [[false, '每週固定'], [true, '只改這週']].map(([v, t]) => `<button type="button" data-week="${v ? 1 : ''}" aria-pressed="${v === planWeek}">${t}</button>`).join('');
+    const tired = who.map(n => ({ n, ...W.streakOf(s, game().world, n) })).filter(x => x.next);
+    $('#plan-name').innerHTML = esc(all ? '全團一起排。大家不一樣的格子會寫「各自安排」。' : `${planWho}｜體力 ${num(m.體力)}　壓力 ${num(m.壓力)}`) + tired.map(x => `<br><b class="over">${esc(x.n)}已連續工作 ${x.days} 天，今天再工作壓力會多加 ${x.next}</b>`).join('');
+    const info = (i, k) => { const list = who.map(n => cellInfo(s, n, i, k, planWeek)), open = list.filter(c => !c.locked);
+      if (list.every(c => c.text === list[0].text)) return { ...list[0], locked: !open.length };
+      return { text: '各自安排', kind: 'mixed', locked: !open.length, passed: list[0].passed, title: who.map((n, x) => `${n}：${list[x].text}`).join('、') }; };
+    const cell = (i, k) => { const c = info(i, k), key = `${i}-${k}`; if (c.locked) picked.delete(key);
+      return `<td class="${i === di ? 'today' : ''}"><button type="button" class="slot ${c.kind}${c.passed ? ' passed' : ''}" data-cell="${key}" aria-pressed="${picked.has(key)}" title="${esc(c.title)}"${c.locked ? ' data-locked="1" disabled' : ''}>${esc(c.text)}</button></td>`; };
+    // 一天排了幾小時工作；全團看最多的那位
+    const hours = i => Math.max(...who.map(n => W.SLOTS.reduce((sum, _, k) => { const c = cellInfo(s, n, i, k, planWeek); return sum + (['train', 'work', 'song'].includes(c.kind) ? W.SLOT_HOURS[k] : 0); }, 0)));
+    $('#sched').innerHTML = `<thead><tr><th></th>${W.DAYS.map((d, i) => `<th class="${i === di ? 'today' : ''}"><button type="button" class="pickline" data-day="${i}">${d}</button></th>`).join('')}</tr></thead><tbody>${W.SLOTS.map((t, k) => `<tr><th><button type="button" class="pickline" data-slot="${k}">${t}<small>${W.SLOT_HOURS[k]} 小時</small></button></th>${W.DAYS.map((_, i) => cell(i, k)).join('')}</tr>`).join('')}
+      <tr class="sum"><th>工作時數</th>${W.DAYS.map((_, i) => { const h = hours(i), o = W.overtimeOf(h), gig = info(i, 0).kind === 'gig'; return `<td class="${i === di ? 'today' : ''}">${gig ? '通告日' : h + ' 小時'}${o ? `<small class="over">壓力 +${o}</small>` : ''}</td>`; }).join('')}</tr></tbody>`;
+    // 錄音要選一首 Demo 完成的歌，只排這一週
+    const world = game().world, ready = (world.歌曲 || []).filter(x => who.some(n => !W.songIssue(world, x.id, n)));
+    if (!ready.some(x => x.id === planSongId)) planSongId = ready.at(-1)?.id || '';
+    const recordHTML = !ready.length ? '<p class="legend">還沒有可以錄的歌。先排創作，寫完 Demo 就能錄。</p>' : !planWeek ? '<p class="legend">錄音只排這一週，先切到「只改這週」。</p>'
+      : `<select id="plan-song" aria-label="要錄哪一首歌">${ready.map(x => `<option value="${esc(x.id)}"${x.id === planSongId ? ' selected' : ''}>${esc(x.名)}</option>`).join('')}</select>`;
+    $('#plan-acts').innerHTML = `<p class="legend">${picked.size ? `已選 ${picked.size} 格，挑一個活動` : '先點格子，可以選好幾格'}</p>` + ACT_GROUPS.map(([label, kind, acts]) => `<h4>${label}</h4>${kind === 'song' ? recordHTML : ''}${acts.map(a => `<button type="button" class="act ${kind}" data-act="${a}"${picked.size && (kind !== 'song' || (ready.length && planWeek)) ? '' : ' data-locked="1" disabled'}><b>${a}</b><small>${ACT_EFFECT[a]}</small></button>`).join('')}`).join('');
+    $('#plan-copy').hidden = all;
+    $('#sched-rule').textContent = '每過一個時段就照表結算，過去的不會再變。工作超過 6 小時壓力會增加，做越久效率越低。你沒去看，大家也會照做；去看的話，進步快慢看當天表現。連續工作 7 天以上，每天壓力會再多加一點，休息一天就重來。通告那天整天不排其他事。綜藝、拍攝、演出這些工作要接通告，或在劇情裡爭取。';
+    renderSongs();
+    $('#day-result').innerHTML = dayResultHTML(game().world.行程結算);
+    $('#scheduled-gigs').innerHTML='<h3>正式通告行程（日期及時段）</h3>'+names.map(n=>'<div style="margin-top:10px"><b>'+esc(n)+'</b>'+memberGigHTML(game(),n)+'</div>').join('');
+    const redraw = () => { renderSched(); syncWorkControls(); };
+    const toggle = keys => { const open = keys.filter(k => !$(`#sched [data-cell="${k}"]`)?.dataset.locked), on = open.every(k => picked.has(k)); open.forEach(k => on ? picked.delete(k) : picked.add(k)); redraw(); };
+    $$('#plan-who button').forEach(b => { b.onclick = () => { planWho = b.dataset.who; picked.clear(); redraw(); }; });
+    $$('#plan-scope button').forEach(b => { b.onclick = () => { planWeek = !!b.dataset.week; picked.clear(); redraw(); }; });
+    $$('#sched .slot').forEach(b => { b.onclick = () => toggle([b.dataset.cell]); });
+    $$('#sched [data-day]').forEach(b => { b.onclick = () => toggle([0, 1, 2].map(k => `${b.dataset.day}-${k}`)); });
+    $$('#sched [data-slot]').forEach(b => { b.onclick = () => toggle(W.DAYS.map((_, i) => `${i}-${b.dataset.slot}`)); });
+    $$('#plan-acts [data-act]').forEach(b => { b.onclick = () => { if (busy || rejectEnded()) return; const act = b.dataset.act, cells = [...picked].map(k => k.split('-').map(Number)); picked.clear();
+      if (act === '錄音') { const id = planSongId, names = who.filter(n => !W.songIssue(game().world, id, n)); G.mutate((s2, w) => names.forEach(n => W.planSong(s2, w, n, cells, id))); renderAll(); toast(`${names.join('、')} ${cells.length} 格 → 錄《${W.songOf(game().world, id)?.名}》`); return; }
+      G.mutate(s2 => who.forEach(n => W.setPlan(s2, n, cells, act, planWeek))); renderAll(); toast(`${planWho || '全團'} ${cells.length} 格 → ${act}`); }; });
   }
-  // Actual execution is separate from the recurring weekly plan.
-  let selectedGig = null;
-  function renderActivityForm() {
-    const s = st(), members = $('#activity-members');
-    const selected = new Set([...members.selectedOptions].map(o=>o.value));
-    members.innerHTML = Object.keys(s.成員).map(n => '<option value="'+esc(n)+'"'+(selected.has(n)?' selected':'')+'>'+esc(n)+'・今天 '+esc(W.actOf(s,n))+'</option>').join('');
-    const previousType = $('#activity-type').value;
-    $('#activity-type').innerHTML = W.ACTS.map(a=>'<option value="'+esc(a)+'">'+esc(a)+'</option>').join('');
-    if (W.ACTS.includes(previousType)) $('#activity-type').value = previousType;
-    if (selectedGig) {
-      $('#activity-type').innerHTML = '<option value="'+esc(selectedGig.type)+'">'+esc(selectedGig.type)+'</option>';
-      [...members.options].forEach(o=>{o.selected=selectedGig.members.includes(o.value);});
-    }
-    $('#activity-gig').textContent = selectedGig ? '通告：'+selectedGig.label : '';
-    $('#activity-availability').textContent = activityReady() ? '排程不等於執行，確認實際成員與時長後才結算。' : '活動功能沒有載入完整；原行程仍可安排。';
+  // 歌曲清單：還沒錄完的在上面，錄完的收起來
+  function renderSongs() {
+    const w = game().world, names = Object.keys(st().成員), all = [...(w.歌曲 || [])].reverse(), writers = [...new Set(all.map(x => x.作者))];
+    if (!writers.includes(songBy)) songBy = '';
+    const list = all.filter(x => !songBy || x.作者 === songBy), day = d => `${d.month}月${d.date}日`;
+    const row = x => { const pct = Math.floor(x.完成 ? W.recorded(x) : x.進度), sung = W.recordQuality(x);
+      return `<div class="song"><div class="songtop"><input type="text" maxlength="30" value="${esc(x.名)}" data-song-name="${esc(x.id)}" aria-label="歌名"><span class="tag">${W.songStatus(x)}</span></div>
+        <div class="legend">${esc(x.作者)}${x.來源 === '外部' ? '提供' : '寫的'}${x.協作?.length ? `・和${esc(x.協作.join('、'))}一起` : ''}・${day(x.開始)}${x.來源 === '外部' ? '拿到' : '開始'}${x.完成 ? `・${day(x.完成)}寫完・作品 ${x.品質} 分` : ''}${sung ? `・演唱 ${sung.toFixed(1)} 分` : ''}${x.錄完 ? `・${day(x.錄完)}錄完・${esc(x.演唱.join('、'))}` : ''}</div>
+        ${x.錄完 ? '' : `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${x.完成 ? '錄音' : '創作'}進度"><i style="width:${pct}%"></i></div><small>${x.完成 ? '錄音' : '創作'} ${pct}%</small>`}
+        ${x.完成 && !x.錄完 ? `<div class="singers"><span class="legend">演唱</span>${[...new Set([...names, ...x.演唱])].map(n => { const r = x.錄音[n], on = x.演唱.includes(n); return `<button type="button" class="chip" data-singer="${esc(n)}" data-song="${esc(x.id)}" aria-pressed="${on}">${esc(n)}${r ? ` ${Math.floor(r.進度)}%` : ''}</button>`; }).join('')}${x.演唱.length && W.recorded(x) >= 100 ? `<button type="button" class="mbtn" data-song-done="${esc(x.id)}">確認完成</button>` : ''}</div>` : ''}<input type="text" class="songnote" maxlength="80" value="${esc(x.備註 || '')}" data-song-note="${esc(x.id)}" placeholder="備註：風格、用途、小故事" aria-label="備註"></div>`; };
+    const open = list.filter(x => !x.錄完), done = list.filter(x => x.錄完), was = $('#songs details')?.open;
+    $('#songs').innerHTML = `<div class="songhead"><h3>歌曲</h3>${writers.length > 1 && all.length > 6 ? `<select id="song-by" aria-label="看誰寫的歌"><option value="">全部</option>${writers.map(n => `<option${n === songBy ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div>`
+      + (open.map(row).join('') || `<p class="legend">${all.length ? '沒有進行中的歌。' : '還沒有歌。排創作就會開始寫第一首。'}</p>`)
+      + (done.length ? `<details${was ? ' open' : ''}><summary>錄音完成的歌（${done.length} 首）</summary>${done.map(row).join('')}</details>` : '');
+    if ($('#song-by')) $('#song-by').onchange = e => { songBy = e.target.value; renderSongs(); syncWorkControls(); };
+    $$('#songs [data-song-name]').forEach(e => { e.onchange = () => { if (busy || rejectEnded()) return; G.mutate((s, w2) => W.renameSong(w2, e.dataset.songName, e.value)); renderAll(); }; });
+    $$('#songs [data-song-note]').forEach(e => { e.onchange = () => { if (busy || rejectEnded()) return; G.mutate((s, w2) => W.noteSong(w2, e.dataset.songNote, e.value)); }; });
+    $$('#songs [data-song-done]').forEach(b => { b.onclick = () => { if (busy || rejectEnded()) return; G.mutate((s, w2) => W.finishSong(s, w2, b.dataset.songDone)); renderAll(); }; });
+    $$('#songs [data-singer]').forEach(b => { b.onclick = () => { if (busy || rejectEnded()) return; const n = b.dataset.singer, id = b.dataset.song, on = b.getAttribute('aria-pressed') !== 'true';
+      G.mutate((s, w2) => { if (W.setSinger(w2, id, n, on) && !on) W.dropSong(s, n, id, -1, -1); }); renderAll(); }; });
+    if ($('#plan-song')) $('#plan-song').onchange = e => { planSongId = e.target.value; };
   }
-  function readActivityForm() {
-    const s = st(), raw = $('#activity-hours').value.trim();
-    return {type:$('#activity-type').value,members:[...$('#activity-members').selectedOptions].map(o=>o.value),hours:raw ? Number(raw) : NaN,day:s.世界.年內日,slot:s.世界.時段,...(selectedGig?{gigId:selectedGig.gigId,officialShow:selectedGig.officialShow}:{})};
-  }
-  $('#activity-check').onclick = () => {
-    if (busy || rejectEnded()) return;
-    const r = inspectActivity(readActivityForm());
-    $('#activity-status').textContent = resultOK(r) ? r.eligibility.map(({member, status, reason}) =>
-      member + '：' + (status === 'stage-collapse' ? '可開始活動' : reason || '可開始活動')).join('；') : resultMessage(r);
-  };
-  $('#activity-start').onclick = () => startActivity(readActivityForm());
-  $('#activity-clear-gig').onclick = () => { selectedGig=null; renderActivityForm(); syncWorkControls(); };
+  $('#plan-clear').onclick = () => { if (busy || rejectEnded()) return;
+    if (!window.confirm(planWeek ? '這週還沒過的格子都改成自由活動，確定嗎？' : '每週固定的行程全部改成自由活動，確定嗎？')) return;
+    G.mutate(s => (planWho ? [planWho] : Object.keys(s.成員)).forEach(n => W.setPlan(s, n, W.DAYS.flatMap((_, i) => [0, 1, 2].map(k => [i, k])), '自由活動', planWeek))); picked.clear(); renderAll(); };
+  $('#plan-copy').onclick = () => { if (busy || rejectEnded() || !planWho) return;
+    if (!window.confirm(`全團都改成跟${planWho}一樣的行程，確定嗎？`)) return;
+    G.mutate(s => { const from = U.clone(s.成員[planWho]), week = planWeek; Object.keys(s.成員).filter(n => n !== planWho).forEach(n => W.DAYS.forEach((_, i) => [0, 1, 2].forEach(k => W.setPlan(s, n, [[i, k]], week ? W.baseAt(s, from, i, k) : W.planAct(from, i, k), week)))); }); picked.clear(); renderAll(); toast(`全團已套用${planWho}的行程`); };
   function syncWorkControls() {
     const monthBlocked = pendingMonth();
     const stop = busy || endedGame() || monthBlocked;
-    $$('#detail select,#sched select,#giglist button,#giglist select,#gig-gen,#show-refresh,#activity-check,#activity-start,#activity-clear-gig,#activity-members,#activity-type,#activity-hours,#jumpend').forEach(e=>{e.disabled=stop;});
-    $$('#giglist [data-date-disabled="true"]').forEach(e=>{e.disabled=true;});
-    if (selectedGig) { $('#activity-members').disabled=true; $('#activity-type').disabled=true; }
+    $$('#detail select,#detail #editplan,#v-schedule button,#v-schedule select,#v-schedule input,#giglist button,#giglist input,#gig-gen,#jumpend').forEach(e=>{e.disabled=stop;});
+    $$('#giglist [data-date-disabled="true"],#v-schedule [data-locked]').forEach(e=>{e.disabled=true;});
     $$('.opt,.say input,#regen').forEach(e=>{e.disabled=stop;});
-    $$('#detail select,#sched select,#giglist button,#giglist select,#gig-gen,#show-refresh,#activity-check,#activity-start,#activity-clear-gig,#activity-members,#activity-type,#activity-hours,#jumpend,.opt,.say input,#regen').forEach(e=>busyTip(e,busy&&e.disabled));
+    $$('#detail select,#detail #editplan,#v-schedule button,#v-schedule select,#v-schedule input,#giglist button,#giglist input,#gig-gen,#jumpend,.opt,.say input,#regen').forEach(e=>busyTip(e,busy&&e.disabled));
     syncConflictControls(monthBlocked);
     syncStopControl(monthBlocked);
   }
@@ -1277,17 +1334,15 @@
     if (a && a.status==='running') return '進行中，尚未結算';
     return x.done || a ? ['已接取', x.done || '等候執行'].join('，') : '尚未接取';
   }
-  function prepareGig(gi) {
+  const GIG_HOURS = 4; // 一場通告佔一個時段，約半天（暫定）
+  function executeGig(gi, opts) {
     if (busy || rejectEnded()) return;
     const g=game(), x=g.world.通告[gi], a=x && linkedActivity(g,x);
     if (!activityReady() || !a || a.status!=='planned' || !Array.isArray(a.members) || !a.members.length || typeof a.type!=='string' || typeof a.officialShow!=='boolean') { toast('這個通告的資料不完整（可能是舊存檔接的），沒辦法執行。'); return; }
     const rec=g.world.通告紀錄?.[x.id];
     if (!SM.Contracts.controls(g.state,g.world,rec).execute) { toast('僅能在通告當天執行：' + W.gigWhen(g.state, x)); return; }
-    if(W.SLOTS.indexOf(g.state.世界.時段)>W.SLOTS.indexOf(a.slot))toast('已晚於預定時段；完成活動後將顯示遲到及危機處理。');
-    selectedGig={gigId:x.id,type:a.type,members:a.members,officialShow:a.officialShow,label:x.n};
-    const nav=$('#nav [data-view="schedule"]');
-    if (nav.getAttribute('aria-current')!=='true') nav.click();
-    renderActivityForm(); $('#activity-hours').value=Number.isFinite(a.hours)&&a.hours>0?String(a.hours):''; syncWorkControls(); $('#activity-hours').focus();
+    if(W.SLOTS.indexOf(g.state.世界.時段)>W.SLOTS.indexOf(a.slot)&&!window.confirm('已經過了預定時段，現在執行會算遲到，尾款會被扣。確定要執行嗎？'))return;
+    return startActivity({type:a.type,members:[...a.members],hours:GIG_HOURS,day:g.state.世界.年內日,slot:g.state.世界.時段,gigId:x.id,officialShow:a.officialShow}, opts);
   }
   // 危機處理沿用原通告區與劇情；不公開機率及骰點。
   const crisisActions={apology:'誠懇道歉（公關、口才）',schedule:'協商調整行程（企劃、談判）',compensate:'提出商務補償（談判、魅力）',evidence:'提供相關證明（公關、口才）',negotiate:'協商違約條款（談判、口才）',custom:'自行輸入',none:'不採取額外措施'};
@@ -1299,11 +1354,15 @@
     const panel=html=>'<div class="panel legend" style="padding:10px">'+html+'</div>';
     let html=j.contract?panel(contractResultHTML(j.contract)):'';
     for(const e of j.settlements||[]){
+      if(e.kind==='song'){html+=panel('<b>歌曲｜《'+esc(e.name)+'》</b><div>'+esc(e.text)+'</div>');continue;}
+      if(['talk','working','offer','accepted','declined'].includes(e.kind)){html+=panel('<b>'+({talk:'洽談中',working:'進行中',offer:'談成新工作',accepted:'接下工作',declined:'已取消'}[e.failed?'':e.kind]||'還沒接成')+'｜'+esc(e.name)+'</b><div>'+[e.members.join('、'),e.type,e.when,e.pay==null?'':e.kind==='talk'?'對方開價 $'+fmt(e.pay):'酬勞 $'+fmt(e.pay)].filter(Boolean).map(esc).join('｜')+'</div>'+(e.kind==='offer'?'<div>'+esc(e.note||'要不要接由你決定，可以直接打字，或到「本月通告」按。')+'</div>':e.deposit?'<div>訂金 $'+fmt(e.deposit)+' 已入帳</div>':''));continue;}
       let body='<b>'+esc(e.kind==='activity'?'活動結算｜'+(e.name||e.type):'事件結算｜'+e.type)+'</b><div>'+esc((e.members||[e.member]).filter(Boolean).join('、'))+'｜已結算</div>';
-      if(e.payment?.tailPaid&&e.completion)body+='<div>完成評級 '+esc(e.completion.grade)+'｜尾款 $'+fmt(e.payment.tail)+'｜獎金 $'+fmt(e.payment.bonus)+'｜實收 $'+fmt(e.payment.total)+'</div>';
+      if(e.payment?.spot&&e.completion)body+='<div>完成評級 '+esc(e.completion.grade)+'｜'+(e.payment.total||e.payment.later?'收到 $'+fmt(e.payment.total)+(e.payment.later?'｜還有 $'+fmt(e.payment.later)+' 約 '+num(e.payment.dueDays)+' 天後付':''):'沒有酬勞')+'</div>';
+      else if(e.payment?.tailPaid&&e.completion)body+='<div>完成評級 '+esc(e.completion.grade)+'｜尾款 $'+fmt(e.payment.tail)+'｜獎金 $'+fmt(e.payment.bonus)+'｜實收 $'+fmt(e.payment.total)+'</div>';
       for (const d of e.completion?.details || []) {
         if (d.fitBonus) body+='<div>'+esc(d.member)+'｜定位適配 +'+d.fitBonus+' 分（上限 10 分）</div>';
       }
+      body+=(e.notes||[]).map(x=>'<div>'+esc(x)+'</div>').join('');
       if(e.refundStatus==='pending')body+='<div>退款尚待確認</div>';
       body+=(e.changes||[]).map(a=>'<div>'+esc(a.path)+'：'+esc(a.before)+' → '+esc(a.after)+'</div>').join('');
       body+=(e.warnings||[]).map(x=>'<div>'+esc(x)+'</div>').join('');
@@ -1387,7 +1446,6 @@
     const judgment=G.completeTurn(id,{narrative:fallback,options:prior,contractResult:r,advanceHint:{noAdvance:true}});
     if(!resultOK(judgment))throw Error(resultMessage(judgment));
     showError(null);
-    if(selectedGig&&selectedGig.gigId===visible.gigId){const a=game().world.活動紀錄?.[visible.activityId];selectedGig=a?.status==='planned'?{...selectedGig,members:[...a.members]}:null;}
     closeSheet();renderAll();lock(true,'narrator');
     const gameId=G.currentId();
     try{
@@ -1437,20 +1495,19 @@
       : g.world.首月通告失敗 ? 'AI 通告生成失敗，目前使用內建通告。' : '本月一般通告使用內建通告。';
     $('#gig-legend').textContent = (generatingGigs ? '正在依團體定位與人氣產生本月通告…' : source) + '成員定位符合通告需求時，本次個人合約評分加 0.3 分（最高 10 分）。';
     $('#gig-ai').innerHTML = aiMode ? '<div class="turn-tools" style="margin-bottom:8px"><button class="mbtn ghost" type="button" id="gig-gen">請 AI 重新產生本月通告</button></div>' : '';
-    const panel=$('#show-programmes');
-    if(panel){panel.innerHTML='<div class="turn-tools"><b>固定綜藝</b><button id="show-refresh" class="mbtn ghost" type="button">安排待錄製節目</button></div>'+W.showBrief(g.world).map(x=>'<div class="legend"><b>《'+esc(x.name)+'》</b> '+esc(x.format)+(x.nextDay?'｜下次待安排：年內第 '+esc(x.nextDay)+' 日':'')+(x.episodes.length?'｜近期：'+x.episodes.map(e=>'第'+e.day+'日 '+(e.invitedMembers?.length?'邀請 '+esc(e.invitedMembers.join('、')):e.status==='missed'?'未安排':'未入選')+(e.cast?'｜常駐 '+esc(e.cast.map(id=>id.split(':').at(-1)).join('、')||'無'):'')+(e.guests?'｜嘉賓 '+esc(e.guests.map(id=>id.split(':').at(-1)).join('、')):'')).join('；'):'')+'</div>').join('');$('#show-refresh').onclick=()=>refreshShows();}
     const gb = $('#gig-gen'); if (gb) gb.onclick = () => genGigs();
     renderPartnerRelations(g);
     $('#giglist').innerHTML = g.world.通告.map((x, gi) => `<div class="gig panel">
       <div><div style="display:flex;gap:10px;align-items:baseline"><span class="grade">${esc(x.g)}</span><b>${esc(x.n)}</b></div>
       <div class="meta"><span>${esc(x.type)}</span><span>酬勞 $${fmt(x.pay)}</span><span>適合定位：${esc(x.fit)}</span><span>時間：${esc(W.gigWhen(s, x))}</span>${!(x.done || linkedActivity(g,x))?`<span>${esc(gigStatus(g,x))}</span>`:''}${x.invitedMembers?`<span>邀請：${esc(x.invitedMembers.join('、'))}</span>`:''}</div>${x.task?`<div class="legend">本集：${esc(x.task)}</div>`:''}${contractMeta(g,x)}</div>
-      <div class="acts">${x.done || linkedActivity(g,x) ? acceptedGigActions(g,x,gi) : `<select id="gm-${gi}" aria-label="指派成員">${(x.invitedMembers?x.invitedMembers.slice(0,1):x.requiredMembers?.length?x.requiredMembers:names).map(n => `<option value="${esc(n)}">${esc(n)}（${esc((s.成員[n].定位 || [])[0] || '未定')}${SM.Contracts.matchesFit(s.成員[n],x) ? '・適配' : ''}）</option>`).join('')}</select>
+      <div class="acts">${x.done || linkedActivity(g,x) ? acceptedGigActions(g,x,gi) : `${x.invitedMembers ? '' : `<div class="gig-who" id="gm-${gi}" role="group" aria-label="派誰去，可以選好幾位">${names.map(n => { const must = x.requiredMembers?.includes(n); return `<label><input type="checkbox" value="${esc(n)}"${must ? ' checked disabled data-date-disabled="true"' : ''}>${esc(n)}（${esc((s.成員[n].定位 || [])[0] || '未定')}${SM.Contracts.matchesFit(s.成員[n],x) ? '・適配' : ''}${must ? '・指定' : ''}）</label>`; }).join('')}</div>`}
       ${W.gigPassed(s, x) ? '<span class="legend">時間已過</span>' : `<button class="mbtn" data-gig="${gi}">接取</button>`}`}</div></div>`).join('') || '<div class="legend">這個月沒有通告。</div>';
-    $$('#giglist [data-gig-start]').forEach(b=>b.onclick=()=>prepareGig(+b.dataset.gigStart));
+    $$('#giglist [data-gig-start]').forEach(b=>b.onclick=()=>executeGig(+b.dataset.gigStart));
     $$('#giglist [data-gig-event]').forEach(b=>b.onclick=()=>pendingGigEvent(+b.dataset.gi,b.dataset.gigEvent));
     $$('#giglist [data-gig]').forEach(b => { b.onclick = () => {
       if (busy || rejectEnded()) return;
-      const gi = +b.dataset.gig, n = $('#gm-' + gi).value; let dep = 0;
+      const gi = +b.dataset.gig, n = game().world.通告[gi]?.invitedMembers || $$('#gm-' + gi + ' input:checked').map(e => e.value); let dep = 0;
+      if (!n.length) { toast('先勾選要派誰去，可以選好幾位'); return; }
       try {
         const g0=game(), r=W.acceptGig(g0.state,g0.world,gi,n);
         if (typeof r==='number' && Number.isFinite(r)) {
@@ -1472,13 +1529,13 @@
     if (ownLock) lock(true, 'judge');
     if (!$('#sheet').hidden && !$('#v-gigs').hidden) renderAll();
     if (ownLock) $('#judgepill').textContent = '正在產生本月通告…';
-    const s = st();
+    const s = st(), limit = W.gigLimit(s);
     // 適合定位要跟成員的定位一字不差才會加分，所以只讓 AI 從這些裡面挑
     const fits = [...new Set([...POS, ...Object.values(s.成員).flatMap(m => m.定位 || [])])];
     const fitOf = text => { const v = String(text || ''); return fits.includes(v) ? v : fits.filter(p => v.includes(p)).sort((a, b) => v.indexOf(a) - v.indexOf(b) || b.length - a.length)[0] || '不限'; };
     try {
       const res = await mainChat([
-        { role: 'system', content: `你是娛樂圈的通告企劃。依團體資料產生 4 個本月可以接的通告。只輸出 JSON 陣列：[{"n":"通告名稱","type":"綜藝/代言/商演/音樂/電視劇/音樂劇/電影","g":"S/A/B/C/D 其中一個","pay":酬勞整數,"fit":"適合的定位，只能從 ${fits.join('/')} 挑一個，照抄不改字","week":本月第幾週（1～${W.WEEKS_PER_MONTH}）,"weekday":"${W.DAYS.join('/')} 其中一個","slot":"${W.SLOTS.join('/')} 其中一個"}]。每項另填 partner（穩定合作方名稱）、announced（已官宣布林）、private（私密布林）、strict（嚴苛布林）、requiredMembers（合約指定成員，零或一位）。依已有合作方好感度決定是否發出邀約；不要邀請仍被封殺的指定成員。日期要在今天（${W.timeText(s)}）之後。合作方要寫公司或單位名稱時，只能用：${[...new Set([...game().world.對手.map(row => row[2]).filter(Boolean), ...W.OUTSIDERS])].join('、')}。` },
+        { role: 'system', content: `你是娛樂圈的通告企劃。依團體資料產生 ${limit.count} 個本月可以接的通告，規模要符合這個團現在的人氣。只輸出 JSON 陣列：[{"n":"通告名稱","type":"綜藝/代言/商演/音樂/電視劇/音樂劇/電影","g":"${limit.grades.join('/')} 其中一個","pay":酬勞整數（最高 ${limit.pay}）,"fit":"適合的定位，只能從 ${fits.join('/')} 挑一個，照抄不改字","week":本月第幾週（1～${W.WEEKS_PER_MONTH}）,"weekday":"${W.DAYS.join('/')} 其中一個","slot":"${W.SLOTS.join('/')} 其中一個"}]。每項另填 partner（穩定合作方名稱）、announced（已官宣布林）、private（私密布林）、strict（嚴苛布林）、requiredMembers（合約指定成員，零或一位）。依已有合作方好感度決定是否發出邀約；不要邀請仍被封殺的指定成員。日期要在今天（${W.timeText(s)}）之後。合作方要寫公司或單位名稱時，只能用：${[...new Set([...game().world.對手.map(row => row[2]).filter(Boolean), ...W.OUTSIDERS])].join('、')}。` },
         { role: 'user', content: JSON.stringify({ ...(prepareOnly?{}:{世界設定:SM.Worldbook.worldSetting(game(), { publicOnly: true })}), 劇情近況: prepareOnly?SM.Memory.operationsText(game(),null,true):SM.Worldbook.storyRecent(game(),true), 團名: s.團體.團名, 定位: s.團體.定位, 粉絲: s.團體.粉絲, 人氣: s.團體.人氣, 口碑: s.團體.口碑, 合作方紀錄: prepareOnly?Object.entries(game().world.合作方關係||{}).map(([id,v])=>({id,favor:v.favor,blacklist:Object.fromEntries(Object.entries(v.blacklist||{}).filter(([n,x])=>x.year===W.dateOf(s).year&&x.day>W.dateOf(s).day)),discount:v.discount})).filter(x=>Object.keys(x.blacklist).length||Object.keys(x.discount||{}).length||x.favor!==50).slice(-30):game().world.合作方關係||{}, 成員定位: Object.fromEntries(Object.entries(s.成員).map(([n, m]) => [n, m.定位])) }) }
       ], { target: 'judge', monthly:prepareOnly, action:prepareOnly?'月底：新通告':'生成通告' });
       const raw = res.text.match(/\[[\s\S]*\]/);
@@ -1486,12 +1543,12 @@
       if (!Array.isArray(list)) throw new Error('AI 回的不是通告清單');
       const gigs = list.slice(0, 6).filter(x => U.isObj(x) && W.GIG_ACT[x.type]).map(x => ({
         n: String(x.n || '未命名通告').slice(0, 40), type: String(x.type || '其他').slice(0, 10),
-        g: ['S', 'A', 'B', 'C', 'D'].includes(x.g) ? x.g : 'C', pay: U.clamp(Math.round(+x.pay || 50000), 10000, 500000),
+        g: limit.grades.includes(x.g) ? x.g : limit.grades[0], pay: U.clamp(Math.round(+x.pay || 50000), 10000, limit.pay),
         fit: fitOf(x.fit), act: W.GIG_ACT[x.type], done: '',
         partner: String(x.partner||x.n||'').slice(0,80), announced:x.announced===true, private:x.private===true&&x.announced!==true, strict:x.strict===true, requiredMembers:Array.isArray(x.requiredMembers)?[...new Set(x.requiredMembers.filter(n=>Object.hasOwn(s.成員,n)))].slice(0,1):[],
         week: Math.trunc(+x.week) || null, weekday: W.DAYS.includes(x.weekday) ? x.weekday : null, slot: W.SLOTS.includes(x.slot) ? x.slot : null
       }));
-      const offers = gigs.filter(x=>!W.PROGRAMS.some(p=>x.n.includes(p.name)));
+      const offers = gigs.filter(x=>!W.PROGRAMS.some(p=>x.n.includes(p.name))).slice(0, limit.count);
       if (!offers.length) throw new Error('AI 沒有產生任何通告');
       // Do not replace accepted / linked gigs: preserve their payment and event identity.
       if (endedGame()) return;
@@ -1502,7 +1559,6 @@
         W.fixGigDates(s2,w);
         w.通告來源='ai';
         delete w.首月通告失敗;
-        w.新通告待提=true;
       };
       if(prepareOnly)return apply;
       G.mutate(apply);toast('AI 產生了 '+offers.length+' 個通告');
@@ -1526,7 +1582,15 @@
       : '<p class="legend">還沒有其他團的消息。劇情或小手機出現其他團的消息時會記在這裡。</p>')
       + '<p class="legend">只有公開消息會影響其他團的成績；業內消息只是背景。小手機刪掉的貼文不會記。</p>');
   }
+  // 公司帳務：現在有多少錢、這個月收了多少、還有哪些沒收到
+  function renderMoney() {
+    const s = st(), w = game().world, owed = [...(w.待收款 || [])].sort((a, b) => a.day - b.day);
+    const row = (name, value) => `<div class="moneyrow"><span>${name}</span><b>${value}</b></div>`, cash = n => (n < 0 ? '-$' : '$') + fmt(Math.abs(n));
+    $('#company-money').innerHTML = '<h3>公司帳務</h3>' + row('公司資金', cash(s.公司.資金)) + row('本月工作收入', cash(w.本月收入 || 0)) + row('待收款', cash(owed.reduce((sum, x) => sum + x.amount, 0)))
+      + (owed.length ? `<ul>${owed.map(x => `<li><span>${esc(W.dueText(s, x))}　${esc(x.n)}</span><b>$${fmt(x.amount)}</b></li>`).join('')}</ul><p class="legend">日子到了，當天結束時自動入帳。年底還沒到期的，會在最後一天一起結清。</p>` : '');
+  }
   function renderReports() {
+    renderMoney();
     const list = [...game().world.月報].reverse();
     $('#reportlist').innerHTML = list.map((r, i) => `<details class="report panel" ${i === 0 ? 'open' : ''}><summary style="cursor:pointer;font-weight:700">${W.ymText(r.y || 1, r.m)}　排名 ${W.rankText(r.rank)}　粉絲 ${fmt(r.fans)}</summary>${reportHTML(r, 'h3')}</details>`).join('') || '<div class="legend">還沒有月報。跑到月底就會產生第一份。</div>';
   }

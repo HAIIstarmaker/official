@@ -806,6 +806,23 @@
     });
   }
 
+  // 你沒去看的直播：當天結束後在「團體回看」多一則，不呼叫 AI
+  function recordLives() {
+    const game = G.view(), today = game && SM.World.dateOf(game.state), over = game?.state.世界.已結束;
+    const rows = !today ? [] : (game.world.背景直播 || []).filter(x => x.year < today.year || x.day < today.day || over);
+    if (!rows.length) return false;
+    return update(game.id, latest(game), phone => {
+      let added = false;
+      for (const row of rows) {
+        const id = `live:bg:${row.year}-${row.day}`, names = Object.keys(row.成員);
+        if (phone.posts.some(old => old.id === id)) continue;
+        phone.posts.push({ id, kind: 'live', date: row.date, title: `${names.join('、')}開了直播。`, body: names.map(n => `${n}和粉絲聊了 ${row.成員[n]} 小時。`).join(''), comments: [], unread: true });
+        added = true;
+      }
+      return added;
+    });
+  }
+
   function recordMonth(year, month) {
     const game = G.view();
     if (!game || !game.world.月報?.some(report => report.y === year && report.m === month)) return false;
@@ -1243,5 +1260,5 @@
     })();
   }
 
-  SM.Phone = { contacts, contactOf, isContact, addFriend, hideComment, comment, queueThread, threadApps, publicReaction, rollbackFloor, addAlt, useAccount, removeAlt, altsOf, altNotes, ALT_APPS, digest, characterActivity, removePost, commentKey, commentKeys, rivalMentions, styleOf, saveStyle, photoUrl, addUpload, saveNote, account, saveAccount, addPhoto, removePhoto, cardText, startCall, endCall, ringingCall, answerCall, refuseCall, space, spaceKey, queueSpace, writeSpace, toggleSocial, markSocialRead, sendProactive, read, market, direct, group, recordTurn, recordMonth, request, send, process, markRead, checkIn, chooseMarket, forumTopics, postForum, followTopic, gifts, buyGift, sendGift, walletBalance, transfer, isExample, queueRoom, queuePublic, localPhoto, inFlight: id => inFlight.has(id) };
+  SM.Phone = { recordLives, contacts, contactOf, isContact, addFriend, hideComment, comment, queueThread, threadApps, publicReaction, rollbackFloor, addAlt, useAccount, removeAlt, altsOf, altNotes, ALT_APPS, digest, characterActivity, removePost, commentKey, commentKeys, rivalMentions, styleOf, saveStyle, photoUrl, addUpload, saveNote, account, saveAccount, addPhoto, removePhoto, cardText, startCall, endCall, ringingCall, answerCall, refuseCall, space, spaceKey, queueSpace, writeSpace, toggleSocial, markSocialRead, sendProactive, read, market, direct, group, recordTurn, recordMonth, request, send, process, markRead, checkIn, chooseMarket, forumTopics, postForum, followTopic, gifts, buyGift, sendGift, walletBalance, transfer, isExample, queueRoom, queuePublic, localPhoto, inFlight: id => inFlight.has(id) };
 })();

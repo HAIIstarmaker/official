@@ -765,16 +765,20 @@
       const rows = new Map();
       for (const [name, member] of Object.entries(game.state.成員)) {
         const gig = booked(selected).find(item => item.member === name);
-        const act = gig ? gig.act : member.行程?.[weekday(selected)];
-        if (!act) continue;
-        const key = `${act}|${gig?.slot || ''}`;
-        rows.set(key, { act, slot: gig?.slot || '', gig: !!gig, names: [...(rows.get(key)?.names || []), name] });
+        // 這週照這週的行程，其他週照每週固定的；自由活動不列
+        const thisWeek = Math.floor((now.day - 1) / 7) === Math.floor((now.day + selected - now.date - 1) / 7), day = weekday(selected);
+        const items = gig ? [[gig.act, gig.slot || '']] : SM.World.SLOTS.map((slot, k) => { const song = thisWeek && SM.World.songOf(game.world, SM.World.songAt(game.state, member, day, k)); return [thisWeek ? SM.World.actAt(game.state, member, day, k) : SM.World.planAct(member, day, k), slot, song?.名 || '']; });
+        for (const [act, slot, song = ''] of items) {
+          if (!act || act === SM.World.FREE) continue;
+          const key = `${act}|${song}|${slot}|${!!gig}`;
+          rows.set(key, { act, song, slot, gig: !!gig, names: [...(rows.get(key)?.names || []), name] });
+        }
       }
       return `<section class="phone-calendar"><h3>${esc(SM.World.yearText(now.year))} ${now.month} 月</h3>
         <div class="phone-month">${SM.World.DAYS.map(day => `<small>${day.slice(1)}</small>`).join('')}${'<span></span>'.repeat(weekday(1))}${Array.from({ length: total }, (_, index) => index + 1).map(date =>
           `<button type="button" data-calendar-day="${date}" class="${date === now.date ? 'is-today' : ''}" aria-pressed="${date === selected}" aria-label="${date} 日${booked(date).length ? '，有通告' : ''}">${date}${booked(date).length ? '<i></i>' : ''}</button>`).join('')}</div>
         <h3>${selected} 日 ${SM.World.DAYS[weekday(selected)]}${selected === now.date ? '（今天）' : ''}</h3>
-        ${[...rows.values()].sort((a, b) => b.gig - a.gig).map(row => `<article class="phone-agenda${row.gig ? ' is-gig' : ''}"><div><b>${esc(row.act)}</b><small>${esc([row.gig ? '通告' : '', row.slot, SM.World.ACT[row.act]].filter(Boolean).join(' · '))}</small><small>${row.names.map(esc).join('、')}</small></div>
+        ${[...rows.values()].sort((a, b) => b.gig - a.gig || SM.World.SLOTS.indexOf(a.slot) - SM.World.SLOTS.indexOf(b.slot)).map(row => `<article class="phone-agenda${row.gig ? ' is-gig' : ''}"><div><b>${esc(row.act)}${row.song ? `《${esc(row.song)}》` : ''}</b><small>${esc([row.gig ? '通告' : '', row.slot, SM.World.ACT[row.act]].filter(Boolean).join(' · '))}</small><small>${row.names.map(esc).join('、')}</small></div>
           <span class="phone-faces">${row.names.slice(0, 4).map(name => avatar(game, name)).join('')}</span></article>`).join('') || empty('這天沒有行程。')}</section>`;
     }
     function albumSections(game, phone) {
@@ -1608,7 +1612,7 @@
         P.markRead(gameId, 'posts', postId);
         const pending = phone.jobs.find(entry => entry.id === postId && entry.status === 'pending');
         if (item?.kind === 'trending' && pending) startRetry(postId);
-        if (item?.kind === 'live' && !item.comments.length) {
+        if (item?.kind === 'live' && !item.comments.length && !item.id.startsWith('live:bg:')) {
           const job = phone.jobs.find(entry => entry.kind === 'live' && (entry.postId || entry.id) === postId);
           const id = job?.status === 'failed' ? '' : job?.id || P.queueRoom(postId);
           if (id) startRetry(id);

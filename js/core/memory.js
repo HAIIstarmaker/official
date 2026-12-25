@@ -188,7 +188,7 @@ ${REL_RULE}
       ...completed.map(a=>{const gig=w.通告紀錄?.[a.gigId];return {year:a.year,day:a.day,text:'已完成 '+(gig?.n||a.type)+'｜'+W().gigWhen(st,a)+'｜'+a.members.join('、')+(gig?.completion?.grade?'｜評級 '+gig.completion.grade:'')};}),
       ...events.map(e=>{const gig=w.通告紀錄?.[e.gigId];return {year:e.year,day:e.day,text:e.type+' '+(e.name||gig?.n||e.gigId)+'｜受影響：'+(e.members||[e.member]).filter(Boolean).join('、')+(e.closed?'｜合約已結束':Array.isArray(e.remaining)?'｜剩餘出席：'+e.remaining.join('、'):'')+'｜發生於年內第'+e.day+'日'};})
     ].sort((a,b)=>(a.year||0)-(b.year||0)||(a.day||0)-(b.day||0));
-    const schedule=names.map(n=>n+'：'+(st.成員[n].行程||[]).map((a,i)=>W().DAYS[i]+' '+a).join('、'));
+    const schedule=names.map(n=>n+'：'+W().DAYS.map((d,i)=>d+' '+[0,1,2].map(k=>W().planAct(st.成員[n],i,k)).join('／')).join('、')+'（每天依序是上午／下午／晚上）');
     return ['【最新正式經營紀錄（優先於舊摘要、約定、劇情中的舊通告；不可把已取消或替換的成員當作待執行）】',
       '目前通告：'+((compact?boundedLines(rows,1400):rows.join('\n'))||'無待執行通告'),
       '目前每週行程：\n'+(compact?boundedLines(schedule,700):schedule.join('\n')),

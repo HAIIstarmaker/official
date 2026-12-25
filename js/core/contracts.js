@@ -77,6 +77,16 @@
     if(!gig.contract||gig.payment?.depositPaid!==true||!Number.isSafeInteger(gig.payment.deposit))return fail('舊合約缺少已確認的付款紀錄');
     const result=score(gig,activity,assessment,st.成員);if(!result.ok)return result;
     const p=gig.payment,c=gig.contract,applied=[];
+    if(gig.spot){ // 臨時工作：照劇情談好的金額，不打折；說好之後才付的記成待收款
+      const d=W().dateOf(st),tail=gig.received??gig.pay,later=gig.pay-tail;
+      book(st,w,tail,'臨時工作酬勞',applied);
+      if(later>0)(w.待收款||=[]).push({id:gig.id,n:gig.n,amount:later,year:d.year,day:d.day+(gig.dueDays||30)});
+      favor(w,gig,{S:12,A:6,B:2,C:-4,D:-10}[result.grade]);
+      const payment={...p,tailPaid:true,closed:true,tail,bonus:0,total:tail,later,dueDays:gig.dueDays,spot:true};
+      mark(w,gig,{payment,tailStatus:later?'pending':'paid',completion:result});
+      w.本月事件.push('「'+gig.n+'」完成 '+result.grade+' 級'+(gig.pay?'，收到 $'+tail+(later?'，還有 $'+later+' 之後付':''):'，沒有酬勞')+'。');
+      return {ok:true,applied,result,payment};
+    }
     const due=Math.round((c.pay-p.deposit)*ratios[result.grade]);
     const tail=due-Math.round(due*result.lateRate/100),bonus=Math.round(c.originalPay*result.bonus/100);
     book(st,w,tail+bonus,'通告尾款及獎金',applied);

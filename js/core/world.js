@@ -39,6 +39,17 @@
   const LOC = Object.fromEntries(ZONES.flatMap(zone => zone.places.flatMap(place => place.rooms || [place]).map(place => [place.name, { zone: zone.name }])));
   // 舊存檔的地名
   const OLD_LOC = { 經紀公司: OFFICE, 練習室: '經紀公司・練習室', 錄音室: '經紀公司・錄音室', 攝影棚: '攝影棚／影視片場', 宿舍: DORM };
+  // AI 常寫簡稱（餐廳、公園、電視臺）：對得到唯一一個地點就用正式名稱，對不到就原樣退回
+  const plainPlace = t => t.replace(/[\s/／・·]/g, '').replace(/臺/g, '台');
+  const SHORT_LOC = { ...OLD_LOC, 公司: OFFICE };
+  function placeOf(value) {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const text = value.trim(), key = plainPlace(text);
+    if (has(LOC, text)) return text;
+    if (has(SHORT_LOC, text)) return SHORT_LOC[text];
+    const same = Object.keys(LOC).filter(name => plainPlace(name) === key || name.split(/[／・]/).some(part => plainPlace(part) === key));
+    return same.length === 1 ? same[0] : null;
+  }
   // 這一局的地圖：接手倒閉公司線沒有主管；住在高級住宅區時，「你的家」併進去
   function mapFor(setup) {
     const zones = U.clone(ZONES), bankrupt = SM.State.routeOf(setup) === 'bankrupt';
@@ -59,28 +70,44 @@
   }
   const placeLabel = (setup, name) => mapFor(setup).flatMap(zone => zone.places).flatMap(place => place.rooms || [place]).find(place => place.name === name)?.label || name;
   // 行程 → 會出現在哪裡（demo 的對照表）
-  const ACT = { 舞蹈練習: '經紀公司・練習室', 聲樂練習: '經紀公司・練習室', 錄音: '經紀公司・錄音室', 綜藝錄影: '電視台', 雜誌拍攝: '攝影棚／影視片場', 休息: DORM, 直播: DORM, 公司會議: OFFICE, 舞台演出: '演出場館' };
+  const ACT = { 舞蹈練習: '經紀公司・練習室', 聲樂練習: '經紀公司・練習室', 錄音: '經紀公司・錄音室', 綜藝錄影: '電視台', 雜誌拍攝: '攝影棚／影視片場', 休息: DORM, 直播: DORM, 公司會議: OFFICE, 舞台演出: '演出場館',
+    商演演出: '演出場館', 音樂劇演出: '演出場館', 電視劇拍攝: '攝影棚／影視片場', 電影拍攝: '攝影棚／影視片場' };
   // 創作：成員想在哪寫就在哪寫，不綁地圖上的地點（地圖上不顯示，實際在哪由劇情決定）
   const FREE_PLACE = '地點不固定';
-  const ACTS = [...Object.keys(ACT), '創作'];
+  const FREE = '自由活動'; // 沒排事情：成員自己安排，地點不固定
+  const ACTS = [...Object.keys(ACT), '創作', FREE];
+  // 平常可以自己排的；錄音要選歌，其他工作要有通告
+  const PLAN_ACTS = ['舞蹈練習', '聲樂練習', '創作', '直播', '公司會議', '休息', FREE];
+  const OLD_ACT = { 錄音: '聲樂練習', 綜藝錄影: FREE, 雜誌拍攝: FREE, 舞台演出: FREE }; // 舊存檔排過的，讀的時候換掉
   const DAYS = ['週一', '週二', '週三', '週四', '週五', '週六', '週日'];
   const SLOTS = ['上午', '下午', '晚上'];
   const WEEKS_PER_MONTH = 4; // 暫定：demo 一個月 4 週
   const COLORS = ['#e0607e', '#5b7cfa', '#f2a33a', '#2fb39a', '#a26bff', '#e6794a'];
-  // demo 四位成員的一週行程，新開局依序套用（暫定，開局後可以在「行程管理」改）
-  const SCHEDULES = [
-    ['聲樂練習', '舞蹈練習', '錄音', '舞蹈練習', '綜藝錄影', '休息', '直播'],
-    ['舞蹈練習', '舞蹈練習', '雜誌拍攝', '舞蹈練習', '綜藝錄影', '舞蹈練習', '休息'],
-    ['公司會議', '舞蹈練習', '舞蹈練習', '綜藝錄影', '綜藝錄影', '直播', '休息'],
-    ['錄音', '錄音', '休息', '錄音', '綜藝錄影', '錄音', '休息']
-  ];
-  // demo 的示範通告（暫定）
+  // 內建通告庫（暫定）：每個月照團體人氣從裡面隨機抽幾個，不會全部放出來
   const GIGS = [
     { n: '《週末大挑戰》固定班底試錄', type: '綜藝', g: 'A', pay: 80000, fit: '綜藝', act: '綜藝錄影' },
     { n: '運動飲料「SPARK」平面廣告', type: '代言', g: 'B', pay: 150000, fit: '門面', act: '雜誌拍攝' },
-    { n: '大學校慶商演（三首歌）', type: '商演', g: 'C', pay: 60000, fit: '主唱', act: '聲樂練習' },
-    { n: '偶像劇 OST 試唱', type: '音樂', g: 'S', pay: 200000, fit: '主唱', act: '錄音' }
+    { n: '大學校慶商演（三首歌）', type: '商演', g: 'C', pay: 60000, fit: '主唱', act: '商演演出' },
+    { n: '偶像劇 OST 試唱', type: '音樂', g: 'S', pay: 200000, fit: '主唱', act: '錄音' },
+    { n: '校園電台訪談', type: '綜藝', g: 'C', pay: 30000, fit: '綜藝' },
+    { n: '商圈週年慶開場表演', type: '商演', g: 'C', pay: 40000, fit: '舞擔' },
+    { n: '夜市美食直播團客串', type: '綜藝', g: 'C', pay: 30000, fit: '綜藝' },
+    { n: '獨立服飾品牌型錄', type: '代言', g: 'C', pay: 45000, fit: '門面' },
+    { n: '網路短劇小配角', type: '電視劇', g: 'C', pay: 50000, fit: '演員' },
+    { n: '地方音樂節暖場', type: '商演', g: 'C', pay: 50000, fit: '主唱' },
+    { n: '手機遊戲主題曲合音', type: '音樂', g: 'C', pay: 40000, fit: '副唱' },
+    { n: '平價保養品平面廣告', type: '代言', g: 'B', pay: 120000, fit: '門面' },
+    { n: '網路綜藝單集來賓', type: '綜藝', g: 'B', pay: 90000, fit: '綜藝' },
+    { n: '週末檔偶像劇配角', type: '電視劇', g: 'B', pay: 130000, fit: '演員' },
+    { n: '城市跨年晚會表演', type: '商演', g: 'A', pay: 220000, fit: '舞擔' },
+    { n: '運動品牌年度代言', type: '代言', g: 'A', pay: 280000, fit: '門面' },
+    { n: '長青音樂劇客座演出', type: '音樂劇', g: 'A', pay: 200000, fit: '主唱' },
+    { n: '賀歲電影第二男女主角', type: '電影', g: 'S', pay: 450000, fit: '演員' },
+    { n: '國際精品品牌大使', type: '代言', g: 'S', pay: 500000, fit: '門面' }
   ];
+  // 「本月通告」按了就能接，所以數量、等級、酬勞跟著團體人氣走：[人氣到多少以上, 一個月幾個, 最高等級, 酬勞上限]。更大的工作要在劇情裡談
+  const GIG_LIMIT = [[80, 4, 'S', 500000], [60, 3, 'A', 300000], [40, 3, 'B', 150000], [0, 2, 'C', 60000]], GIG_GRADES = ['S', 'A', 'B', 'C', 'D'];
+  const gigLimit = st => { const [, count, top, pay] = rowAt(GIG_LIMIT, +st.團體?.人氣 || 0); return { count, pay, grades: GIG_GRADES.slice(GIG_GRADES.indexOf(top)) }; };
   // 排行榜排的是偶像團體，依影響力排名：[團名, 粉絲, 所屬公司, 人氣, 口碑]。公司名稱已定案；數字暫定
   const AGENCY = '盛景娛樂（GRANDVIEW）';
   const AGENCY_ROW = [12000000, AGENCY, 92, 85]; // 接手倒閉公司線裡，盛景的團也在榜上（暫定）
@@ -132,7 +159,27 @@
   // 推進速度（demo：細膩約 2 小時、標準半天、快速一天）
   const SPEED_LABEL = { 細膩: '細膩（約數小時）', 標準: '標準（約半天）', 快速: '快速（約一天）' };
 
-  const defaultSchedule = i => [...SCHEDULES[i % SCHEDULES.length]];
+  // 新開局的一週行程照定位排（暫定，開局後可以在「行程管理」改）；晚上都是自由活動
+  const VOCAL = { // 主唱：聲樂為主
+    上午: ['聲樂練習', '舞蹈練習', '聲樂練習', '舞蹈練習', '直播', '休息', '直播'],
+    下午: [FREE, '聲樂練習', FREE, '聲樂練習', FREE, '休息', '舞蹈練習'] };
+  const DEFAULT_PLANS = [ // [定位, 行程]
+    [/舞/, { 上午: ['舞蹈練習', '舞蹈練習', '聲樂練習', '舞蹈練習', '直播', '舞蹈練習', '休息'],
+      下午: ['聲樂練習', FREE, '舞蹈練習', FREE, '舞蹈練習', FREE, '休息'] }],
+    [/rap|饒舌/i, { 上午: ['聲樂練習', '聲樂練習', '休息', '聲樂練習', '創作', '聲樂練習', '休息'],
+      下午: [FREE, '創作', '休息', '舞蹈練習', FREE, '創作', '休息'] }],
+    [/副唱|創作/, { 上午: ['聲樂練習', '舞蹈練習', '舞蹈練習', '聲樂練習', '創作', '直播', '休息'],
+      下午: ['創作', FREE, '創作', FREE, '聲樂練習', FREE, '休息'] }],
+    [/門面/, { 上午: ['舞蹈練習', '聲樂練習', '直播', '舞蹈練習', '聲樂練習', '直播', '休息'],
+      下午: ['直播', FREE, '聲樂練習', FREE, '舞蹈練習', FREE, '休息'] }],
+    [/唱/, VOCAL]
+  ];
+  // 有好幾個定位時看排最前面的專長，對不到就照主唱；隊長另外在週五上午開會
+  function defaultPlan(value) {
+    const roles = Array.isArray(value) ? value : [], planOf = role => DEFAULT_PLANS.find(([re]) => re.test(role))?.[1], plan = roles.map(planOf).find(Boolean) || VOCAL, morning = [...plan.上午];
+    if (roles.includes('隊長')) morning[4] = '公司會議';
+    return { 行程: morning, 下午行程: [...plan.下午] };
+  }
   const color = i => COLORS[i % COLORS.length];
 
   function initial(setup) {
@@ -143,6 +190,7 @@
       活動紀錄: {}, 事件紀錄: {}, 通告紀錄: {}, 年報: [], 綜藝檔案: {}, 年度對手表現: [],
       通告來源: 'demo',
       月報: [],
+      歌曲: [],
       對手: [...(bankrupt ? agencyRows(setup) : otherPresetRows(setup)), ...U.clone(RIVALS)],
       月初粉絲: 85000, 月初口碑: 70, 上月名次: null, // null＝未上榜
       初始存款: Number.isSafeInteger(setup?.manager?.savings) ? setup.manager.savings : 10000,
@@ -226,7 +274,375 @@
   });
   // 睡一晚：體力回滿，壓力隨機 -2～10
   const sleep = st => Object.values(st.成員 || {}).forEach(m => { if (!m) return; m.體力 = 100; m.壓力 = Math.max(0, (+m.壓力 || 0) - (2 + Math.floor(Math.random() * 9))); });
-  function nextDate(st, label) {
+  // ---------- 行程表：上午、下午、晚上各結算一次（暫定數字，要調就改這幾行） ----------
+  // 每種工作練到什麼能力；一場練到好幾項時，時數平均分
+  const WORK_SKILLS = { 聲樂練習: ['歌唱'], 錄音: ['歌唱'], 舞蹈練習: ['舞蹈'], 綜藝錄影: ['綜藝'], 雜誌拍攝: ['魅力'], 創作: ['創作'], 舞台演出: ['歌唱', '舞蹈', '表演', '魅力'] };
+  // 每練 1 小時加多少，現在能力越高加越少：[能力到多少以上, 每小時]
+  const PRACTICE_GAIN = [[90, 0.01], [80, 0.02], [60, 0.05], [0, 0.1]];
+  // 等級和突破瓶頸：[等級, 能力到多少以上, 這一級最後 1 分要多花幾倍力氣]
+  const LEVELS = [['S', 90, 5], ['A', 80, 3], ['B', 60, 2.5], ['C', 0, 1.5]];
+  // 一天練越久效率越低：[到第幾小時, 效率]。當天累積，上午下午不重算；超過 10 小時沒有效果
+  const FATIGUE = [[4, 1], [6, 0.8], [8, 0.5], [10, 0.25]];
+  const OVERTIME = [[8, 12], [6, 8]]; // 當天累積超過幾小時、壓力共加多少
+  // 當天狀況的倍率：[到多少以上, 倍率, 原因]
+  const STRESS_RATE = [[81, 0.4, '壓力大，做得不順'], [61, 0.7, '壓力有點大，不太專心'], [0, 1, '']];
+  const STAMINA_RATE = [[30, 1, ''], [10, 0.7, '有點累，做得吃力'], [0, 0.4, '太累了，使不上力']];
+  const FIT = { roles: { 歌唱: ['主唱', '副唱'], 舞蹈: ['舞擔'] }, rate: 1.2 }; // 練的剛好是自己的定位
+  const REPEAT = { from: 3, rate: 0.7 }; // 連續練同一種能力，第幾天起打折
+  const LUCK = [0.8, 1.2]; // 你沒去看
+  const MARK_RATE = [[10, 1.5], [8, 1.3], [6, 1], [4, 0.7], [1, 0.3]]; // 你去看了：AI 給的 1～10 分換成倍率
+  const STORY = { hours: 2, max: 4 }; // 劇情另外加練：AI 每給 1 分算幾小時、每人每天最多幾小時
+  const LIVE_NEED = [[80, 160], [60, 80], [40, 40], [0, 20]]; // 沒去看的直播：[人氣到多少以上, 累積幾小時人氣 +1]
+  // 寫歌、錄音：每小時進度 %，看創作／歌唱等級。瓶頸只影響能力，不拖慢作品
+  const WRITE_RATE = { C: 2, B: 3.5, A: 5, S: 6.5 }, RECORD_RATE = { C: 6, B: 9, A: 12.5, S: 16 };
+  // 作品和演唱的分數 = 1 + 能力 × skill + 當天表現（去看：評分每差 6 分一分加減 mark；沒去看：運氣 ±luck）− 壓力；每首歌另有開頭就決定的 ±song
+  const QUALITY = { skill: 0.08, mark: 0.25, luck: 0.5, song: 1, stress: [[81, 2], [61, 1], [0, 0]] };
+  const STREAK_STRESS = [[11, 8], [9, 6], [7, 4], [0, 0]]; // 連續工作到第幾天起，當天多加多少壓力
+  const SLOT_HOURS = [3, 3, 3]; // 上午、下午、晚上一格各幾小時
+  // 每週固定的行程：m.行程 是上午（沿用舊存檔的欄位），下午、晚上另外放，沒有就是自由活動。只改這週的放在 m.本週行程
+  const PLAN = ['行程', '下午行程', '晚上行程'], weekOf = st => { const d = dateOf(st); return d ? d.year + '-' + Math.floor((d.day - 1) / 7) : ''; };
+  const nowAct = act => has(OLD_ACT, act) ? OLD_ACT[act] : act;
+  const planAct = (m, day, k) => nowAct(m?.[PLAN[k]]?.[day]) || (k ? FREE : '');
+  // 錄音疊在行程上面（m.錄音安排，只排這一週）；拿掉之後，底下原本的安排就回來
+  const songAt = (st, m, day, k) => (m?.錄音安排?.週 === weekOf(st) && m.錄音安排.格[`${day}-${k}`]) || '';
+  const baseAt = (st, m, day, k) => (m?.本週行程?.週 === weekOf(st) && nowAct(m.本週行程.格[`${day}-${k}`])) || planAct(m, day, k);
+  const actAt = (st, m, day, k) => songAt(st, m, day, k) ? '錄音' : baseAt(st, m, day, k);
+  const cellPassed = (st, day, k) => day < dayIdx(st) || (day === dayIdx(st) && k < SLOTS.indexOf(st.世界.時段));
+  // 排行程：cells 是 [[星期幾, 第幾格], ...]。改每週固定時，這週已經過去的格子保留原樣，下週才照新的；這週排好的錄音不動
+  function setPlan(st, name, cells, act, weekOnly = false) {
+    const m = st.成員[name], week = weekOf(st);
+    if (!m || !PLAN_ACTS.includes(act)) return;
+    if (m.本週行程?.週 !== week) m.本週行程 = { 週: week, 格: {} };
+    const own = m.本週行程.格;
+    for (const [day, k] of cells) {
+      const key = `${day}-${k}`, passed = cellPassed(st, day, k);
+      if (weekOnly) { if (!passed) { if (m.錄音安排?.週 === week) delete m.錄音安排.格[key]; if (planAct(m, day, k) === act) delete own[key]; else own[key] = act; } continue; }
+      if (passed) own[key] ||= planAct(m, day, k); else delete own[key];
+      (m[PLAN[k]] ||= Array(7).fill(FREE))[day] = act;
+    }
+  }
+  // ---------- 歌曲：寫好 Demo → 選人錄音 → 錄完 ----------
+  // { id, 名, 作者, 開始, 完成（Demo 完成日）, 進度, 分數（依進度累加）, 差異, 品質, 演唱, 錄音: { 成員: { 進度, 分數 } }, 錄完 }
+  const songs = world => world?.歌曲 || [];
+  const songOf = (world, id) => songs(world).find(x => x.id === id) || null;
+  const songDay = st => { const d = dateOf(st); return { year: d.year, month: d.month, date: d.date, day: d.day }; };
+  const songStatus = x => x.錄完 ? '錄音完成' : allSung(x) ? '待確認完成' : Object.keys(x.錄音).length ? '錄音中' : x.完成 ? 'Demo 完成' : '創作中';
+  const allSung = x => x.演唱.length > 0 && x.演唱.every(n => (x.錄音[n]?.進度 || 0) >= 100);
+  const recorded = x => x.演唱.length ? x.演唱.reduce((sum, n) => sum + (x.錄音[n]?.進度 || 0), 0) / x.演唱.length : 0;
+  const recordQuality = x => { const rows = x.演唱.map(n => x.錄音[n]).filter(r => r?.進度 > 0); return rows.length ? rows.reduce((sum, r) => sum + r.分數 / r.進度, 0) / rows.length : null; };
+  // 這個人現在能不能錄這首；不能就回傳原因
+  function songIssue(world, id, name) {
+    const x = songOf(world, id);
+    return !x ? '找不到這首歌' : !x.完成 ? '這首還在寫，Demo 完成才能錄' : x.錄完 ? '這首已經錄完了' : (x.錄音[name]?.進度 || 0) >= 100 ? name + '的部分已經錄完了' : '';
+  }
+  // 演唱名單（這首歌預計誰唱）和這次誰進錄音室分開。確認完成之前都能改；拿掉的人錄過的紀錄留著，加回來就接著錄
+  function setSinger(world, id, name, on) {
+    const x = songOf(world, id);
+    if (!x || x.錄完) return false;
+    x.演唱 = on ? [...new Set([...x.演唱, name])] : x.演唱.filter(n => n !== name);
+    return true;
+  }
+  // 名單上的人都錄好了，由玩家確認才算完成
+  function finishSong(st, world, id) { const x = songOf(world, id); if (!x || x.錄完 || !allSung(x)) return false; x.錄完 = songDay(st); return true; }
+  const noteSong = (world, id, text) => { const x = songOf(world, id); if (x) x.備註 = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80); };
+  function renameSong(world, id, name) { const x = songOf(world, id), text = String(name || '').replace(/[《》\s]+/g, ' ').trim().slice(0, 30); if (!x || !text) return false; if (x.名 !== text) x.舊名 = [...new Set([...(x.舊名 || []), x.名])].slice(-5); x.名 = text; delete x.暫名; return true; }
+  // 把錄音排進這週：排進去的人自動加入演唱名單
+  function planSong(st, world, name, cells, id) {
+    const m = st.成員[name], week = weekOf(st);
+    if (!m || songIssue(world, id, name)) return 0;
+    const open = cells.filter(([day, k]) => !cellPassed(st, day, k));
+    if (!open.length) return 0;
+    if (m.錄音安排?.週 !== week) m.錄音安排 = { 週: week, 格: {} };
+    for (const [day, k] of open) m.錄音安排.格[`${day}-${k}`] = id;
+    setSinger(world, id, name, true);
+    return open.length;
+  }
+  // 錄完（或從名單拿掉）之後，還沒到的錄音格拿掉；已經過去的留著當紀錄
+  function dropSong(st, name, id, day, k) {
+    const cells = st.成員[name]?.錄音安排?.格 || {};
+    for (const [key, song] of Object.entries(cells)) { const [d, slot] = key.split('-').map(Number); if (song === id && (d > day || (d === day && slot > k))) delete cells[key]; }
+  }
+  // 當天表現換成分數。壓力大不管有沒有去看都一樣扣；AI 已經因為狀況差打低分時，只算扣比較多的那一個
+  function partScore(skill, stress, mark, chance) {
+    const down = rowAt(QUALITY.stress, stress)[1], show = mark ? (mark - 6) * QUALITY.mark : (chance * 2 - 1) * QUALITY.luck;
+    return 1 + (+skill || 0) * QUALITY.skill + (mark && show < 0 ? Math.min(show, -down) : show - down);
+  }
+  function newSong(st, world, name, title = '') {
+    const list = world.歌曲 ||= [], id = U.uid('song'), all = list.filter(x => x.作者 === name).length + 1;
+    const song = { id, 名: title || `${name}的 Demo ${all}`, ...(title ? {} : { 暫名: true }), 作者: name, 開始: songDay(st), 完成: null, 進度: 0, 分數: 0, 差異: Math.round((luck(id) * 2 - 1) * QUALITY.song * 100) / 100, 品質: null, 演唱: [], 錄音: {}, 錄完: null };
+    list.push(song); return song;
+  }
+  function finishDemo(st, song) { song.進度 = 100; song.完成 = songDay(st); song.品質 = U.clamp(Math.round(song.分數 / 100), 1, 10); }
+  // 寫歌、錄音往前推一段。只有真的增加的進度才算進品質；回傳要顯示的話
+  function songWork(st, world, name, act, { songId, effort, skill, tired, mark, chance, day, k }) {
+    const m = st.成員[name], write = act === '創作';
+    const mine = x => x && x.作者 === name && !x.完成, song = write ? [songOf(world, songId), ...[...songs(world)].reverse()].find(mine) || newSong(st, world, name) : songOf(world, songId); // 沒指定就接著寫最近那首
+    if (!song || (!write && songIssue(world, songId, name))) return '';
+    if (!write) setSinger(world, songId, name, true);
+    const part = write ? song : song.錄音[name] ||= { 進度: 0, 分數: 0 }, rate = (write ? WRITE_RATE : RECORD_RATE)[levelOf(skill)];
+    const pace = rowAt(STRESS_RATE, tired.壓力)[1] * rowAt(STAMINA_RATE, tired.體力)[1] * (mark ? rowAt(MARK_RATE, mark)[1] : LUCK[0] + (LUCK[1] - LUCK[0]) * chance);
+    const add = Math.min(100 - part.進度, rate * effort * pace), score = U.clamp(partScore(skill, tired.壓力, mark, chance) + (write ? song.差異 : 0), 1, 10);
+    part.進度 = Math.round((part.進度 + add) * 1000) / 1000; part.分數 = Math.round((part.分數 + add * score) * 1000) / 1000;
+    if (part.進度 < 99.9995) return `《${song.名}》${write ? '寫' : '錄'}到 ${Math.floor(part.進度)}%`;
+    part.進度 = 100;
+    if (write) { finishDemo(st, song); return `《${song.名}》Demo 完成`; }
+    dropSong(st, name, song.id, day, k);
+    return `《${song.名}》自己的部分錄完了`;
+  }
+  // 給 AI 看的歌：正在寫、正在錄、最近完成和這次提到的。寫明做到哪裡
+  function songBrief(st, world, text = '', withId = false) {
+    const d = dateOf(st), near = x => x && d && x.year === d.year && d.day - x.day <= 2;
+    const asked = /錄音|錄歌|歌曲|新歌|寫歌|作曲|Demo/i.test(text), all = songs(world), named = x => [x.名, ...(x.舊名 || [])].some(n => text.includes(n));
+    const rows = all.filter(x => !x.完成 || near(x.完成) || near(x.錄完) || (!x.錄完 && Object.keys(x.錄音).length) || named(x));
+    if (asked) rows.push(...all.filter(x => x.完成 && !x.錄完 && !rows.includes(x)).slice(-4));
+    rows.sort((a, b) => named(a) - named(b)); // 超過 10 首時，留下講到的
+    return rows.slice(-10).map(x => `《${x.名}》${withId ? `（ID ${x.id}${x.舊名?.length ? `，舊名 ${x.舊名.join('、')}` : ''}）` : ''}${x.作者}${x.來源 ? '提供' : '寫的'}${x.協作?.length ? `（和${x.協作.join('、')}一起）` : ''}${x.備註 ? `（${x.備註}）` : ''}，` + (x.錄完 ? `${x.演唱.join('、')}錄完，製作完成，還沒發行` : !x.完成 ? `還在寫（${Math.floor(x.進度)}%）` : allSung(x) ? `${x.演唱.join('、')}都錄好了，等經紀人確認定案，還沒完成也還沒發行` : Object.keys(x.錄音).length ? `錄音中（${x.演唱.map(n => `${n} ${Math.floor(x.錄音[n]?.進度 || 0)}%`).join('、')}）` : 'Demo 完成，還沒錄') + (near(x.錄完) || (!x.錄完 && near(x.完成)) ? '，這兩天剛完成' : ''));
+  }
+  const rowAt = (table, value) => table.find(r => (+value || 0) >= r[0]) || table.at(-1);
+  const levelOf = v => LEVELS.find(l => v >= l[1])[0];
+  const overtimeOf = h => (OVERTIME.find(r => h > r[0]) || [0, 0])[1];
+  const effectiveHours = h => FATIGUE.reduce((sum, [to, rate], k) => sum + Math.max(0, Math.min(h, to) - (k ? FATIGUE[k - 1][0] : 0)) * rate, 0);
+  // 正在突破的那 1 分：回傳 { 等級, 下一級, 倍數 }；不在瓶頸回傳 null
+  function gateOf(v) {
+    const k = LEVELS.findIndex(l => v >= l[1]), top = k ? LEVELS[k - 1][1] : 100;
+    return v < 100 && v >= top - 1 ? { level: LEVELS[k][0], next: k ? LEVELS[k - 1][0] : '滿分', goal: top, times: LEVELS[k][2] } : null;
+  }
+  // 能力只從這裡增加：每跨過 1 分或一個門檻就重算剩下的時數，不能一口氣跳過瓶頸
+  function grow(value, effort) {
+    let v = +value || 0, left = effort;
+    while (left > 1e-9 && v < 100) {
+      const goal = Math.floor(v + 1e-9) + 1, rate = rowAt(PRACTICE_GAIN, v + 1e-9)[1] / (gateOf(goal - 1)?.times || 1), need = (goal - v) / rate;
+      if (need <= left + 1e-9) { v = goal; left -= need; } else { v += rate * left; left = 0; }
+    }
+    return Math.min(100, Math.floor(v * 10000 + 1e-4) / 10000); // 無條件捨去，不會還沒突破就先跳級
+  }
+  // 同一局、同一天、同一個人的狀況固定：用存檔裡的種子算，重新整理、讀檔、重寫都不會重抽
+  function luck(text) {
+    let h = 2166136261;
+    for (const ch of text) h = Math.imul(h ^ ch.codePointAt(0), 16777619);
+    h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909);
+    return ((h ^ h >>> 16) >>> 0) / 4294967296;
+  }
+  // 只告訴玩家影響最大的那個原因
+  function condition(m, skill, days, key, mark) {
+    const stress = rowAt(STRESS_RATE, m.壓力), stamina = rowAt(STAMINA_RATE, m.體力), parts = [[stress[1], stress[2]], [stamina[1], stamina[2]]];
+    if (FIT.roles[skill]?.some(role => (m.定位 || []).includes(role))) parts.push([FIT.rate, '練的是自己的強項，進步比較快']);
+    if (days >= REPEAT.from) parts.push([REPEAT.rate, `連續 ${days} 天練${skill}，進步變慢`]);
+    const last = mark ? rowAt(MARK_RATE, mark)[1] : LUCK[0] + (LUCK[1] - LUCK[0]) * luck(key);
+    parts.push([last, mark ? last > 1 ? '這次表現很好' : '這次表現不太好' : last > 1 ? '今天狀況很好' : '今天不太在狀況']);
+    const top = parts.reduce((a, b) => Math.abs(Math.log(b[0])) > Math.abs(Math.log(a[0])) + 1e-9 ? b : a);
+    return { rate: parts.reduce((all, p) => all * p[0], 1), why: Math.abs(top[0] - 1) < 0.07 ? '正常發揮' : top[1] };
+  }
+  // 今天每個人實際做了什麼：{ 時數（當天累積）, 加練, 完成（三個時段算過沒）, 紀錄 }
+  function todayWork(st, world, name) {
+    const date = dateOf(st);
+    if (world.今日工作?.year !== date.year || world.今日工作.day !== date.day) world.今日工作 = { year: date.year, day: date.day, 成員: {} };
+    return world.今日工作.成員[name] ||= { 時數: 0, 加練: 0, 完成: [false, false, false], 紀錄: [] };
+  }
+  // 這一格扣掉臨時工作之後還剩幾小時
+  const slotLeft = (st, world, name, k) => { const d = dateOf(st), day = world?.今日工作, rec = d && day?.year === d.year && day.day === d.day ? day.成員[name] : null; return Math.max(0, SLOT_HOURS[k] - (rec?.占用?.[k] || 0)); };
+  const gigToday = (st, world, name) => { const d = dateOf(st); return list(world, '活動紀錄').find(a => a.gigId && !a.spot && a.year === d.year && a.day === d.day && a.status !== 'cancelled' && !a.dateNeedsReview && a.members?.includes(name)); };
+  // 做 hours 小時的工作：練習、去看、通告、劇情加練都走這裡，共用當天的時數、效率、超時壓力和瓶頸
+  function doWork(st, world, name, act, hours, { skills = WORK_SKILLS[act] || [], marks = {}, watched = false, live = 1, songId = '', k = SLOTS.indexOf(st.世界.時段), tired = st.成員[name] } = {}) {
+    const m = st.成員[name], rec = todayWork(st, world, name), date = dateOf(st), applied = [], from = rec.時數, to = from + hours;
+    const effort = effectiveHours(to) - effectiveHours(from), song = act === '錄音' && songOf(world, songId), row = { 項目: song ? `錄《${song.名}》` : act, 時數: hours, 能力: {}, 原因: '', 壓力: 0, 備註: '' };
+    rec.時數 = to;
+    const change = (path, before, after, reason) => { if (after !== before) applied.push({ path: `成員.${name}.${path}`, before, after, delta: Math.round((after - before) * 10000) / 10000, reason, note: '' }); };
+    const key = [world.練習種子, date.year, date.day, name].join('|'), streak = (world.連續練習 ||= {})[name] ||= {};
+    if (act === '創作' || song) { // 進度看做之前的能力，和能力成長分開算
+      const skill = act === '創作' ? '創作' : '歌唱';
+      row.備註 = songWork(st, world, name, act, { songId, effort, skill: +m.技能?.[skill] || 0, tired, mark: marks[skill], chance: luck(key + '|歌'), day: dayIdx(st), k });
+    }
+    for (const skill of skills) {
+      const s = streak[skill], days = s?.day === date.day && s.year === date.year ? s.天數 : s?.day === date.day - 1 && s.year === date.year ? s.天數 + 1 : 1;
+      streak[skill] = { year: date.year, day: date.day, 天數: days };
+      const today = condition(tired, skill, days, key, marks[skill]), before = +m.技能?.[skill] || 0, after = grow(before, effort / skills.length * today.rate);
+      m.技能[skill] = after;
+      row.能力[skill] = Math.round((after - before) * 10000) / 10000; row.原因 ||= before >= 100 ? '已經滿分' : today.why;
+      change(`技能.${skill}`, before, after, `${act}（${hours} 小時）：${row.原因}`);
+      if (levelOf(before) !== levelOf(after) || (before < 100 && after >= 100)) {
+        const next = after >= 100 ? '滿分' : levelOf(after);
+        (world.突破紀錄 ||= []).push({ 成員: name, 能力: skill, 從: levelOf(before), 到: next, year: date.year, day: date.day, 未提: true });
+      }
+    }
+    const stress = overtimeOf(to) - overtimeOf(from);
+    if (stress) { const before = +m.壓力 || 0; m.壓力 = Math.min(120, before + stress); row.壓力 = m.壓力 - before; change('壓力', before, m.壓力, `今天已經工作 ${to} 小時`); }
+    if (act === '直播' && !watched) {
+      const all = world.直播進度 ||= {}, need = rowAt(LIVE_NEED, m.人氣)[1];
+      all[name] = (all[name] || 0) + effort * live;
+      if (all[name] >= need && m.人氣 < 100) { all[name] -= need; m.人氣 += 1; row.備註 = '人氣 +1'; } else row.備註 = '人氣慢慢累積中';
+    }
+    rec.紀錄.push(row);
+    return applied;
+  }
+  // 最近的突破，提供給敘事 AI 自然帶出來；正文寫到這個人之後就不再提
+  const newGrowth = (st, world) => { const d = dateOf(st); return !d ? [] : (world?.突破紀錄 || []).filter(x => x.未提 && x.year === d.year && d.day - x.day <= 14); };
+  function growthTold(world, narrative) { for (const x of world?.突破紀錄 || []) if (x.未提 && String(narrative).includes(x.成員)) delete x.未提; }
+  // 結算某一格行程。做過、當天有通告、不在工作地點的，不算
+  function settleSlot(st, world, k) {
+    if (!world || !dateOf(st)) return;
+    const day = dayIdx(st), now = SLOTS.indexOf(st.世界.時段);
+    for (const [name, m] of Object.entries(st.成員 || {})) {
+      const rec = todayWork(st, world, name);
+      if (rec.完成[k]) continue;
+      rec.完成[k] = true;
+      const songId = songAt(st, m, day, k), song = songId && !songIssue(world, songId, name), act = song ? '錄音' : baseAt(st, m, day, k), skip = why => rec.紀錄.push({ 項目: act, 時數: 0, 能力: {}, 原因: '', 壓力: 0, 備註: why });
+      const hours = slotLeft(st, world, name, k), whole = Math.round(hours); // 體力和壓力只算整數
+      if (!act || !hours || gigToday(st, world, name)) continue;
+      const busy = openTalks(world).find(t => t.開始時段 && t.year === dateOf(st).year && t.day === dateOf(st).day && k >= SLOTS.indexOf(t.開始時段) && t.members.includes(name));
+      if (busy) { skip(`在做「${busy.n}」`); continue; } // 臨時工作還沒做完，時間在做完時一起算
+      // 劇情把人帶走的那個時段還算有做，之後的時段才不算
+      const away = m.臨時地點 && (m.臨時地點已過 || k > now) && m.臨時地點 !== ACT[act] && ((act !== '創作' && act !== FREE) || m.臨時地點 === '醫院');
+      if (away) { skip(m.臨時地點 === '醫院' ? '在醫院，沒有做' : '人不在工作地點，沒有做'); continue; }
+      if (act === FREE) { m.體力 = Math.min(100, (+m.體力 || 0) + Math.round(hours / 2)); continue; } // 壓力看劇情，程式不動
+      if (act === '休息') {
+        const before = +m.壓力 || 0;
+        m.壓力 = Math.max(0, before - whole); m.體力 = Math.min(100, (+m.體力 || 0) + whole);
+        rec.紀錄.push({ 項目: act, 時數: hours, 能力: {}, 原因: '', 壓力: m.壓力 - before, 備註: '' });
+        continue;
+      }
+      if (+m.體力 === 0) { skip('體力用完，沒有做'); continue; } // 背景不會上台昏倒，要你去看才會發生
+      const tired = { 體力: m.體力, 壓力: m.壓力, 定位: m.定位 }, from = rec.時數, practice = act === '舞蹈練習' || act === '聲樂練習';
+      doWork(st, world, name, act, hours, { tired, k, songId: song ? songId : '' });
+      const extra = practice ? Math.max(0, rec.時數 - 6) - Math.max(0, from - 6) : 0; // 沿用原公式：練習超過 6 小時多扣體力
+      m.體力 = Math.max(0, Math.round(m.體力 - hours - extra));
+      if (act === '直播') { // 你沒去看的直播：記下來，當天結束後小手機會多一則紀錄
+        const list = world.背景直播 ||= [], date = dateOf(st); let row = list.find(x => x.year === date.year && x.day === date.day);
+        if (!row) { list.push(row = { year: date.year, day: date.day, date: timeText(st), 成員: {} }); if (list.length > 3) list.shift(); }
+        row.成員[name] = (row.成員[name] || 0) + hours;
+      }
+    }
+  }
+  // 行程管理頁「上一天的結果」：同一種工作不同時段合起來
+  function closeDay(st, world) {
+    if (!world || !dateOf(st)) return;
+    SLOTS.forEach((_, k) => settleSlot(st, world, k));
+    const date = dateOf(st), rows = [];
+    for (const [name, m] of Object.entries(st.成員 || {})) {
+      const rec = todayWork(st, world, name), days = (world.連續工作 ||= {}), last = days[name], gig = gigToday(st, world, name);
+      if (rec.時數 > 0 || gig?.status === 'settled') { // 實際有工作的日子才算；休息一天就重來
+        days[name] = { year: date.year, day: date.day, 天數: last?.year === date.year && last.day === date.day - 1 ? last.天數 + 1 : 1 };
+        const more = rowAt(STREAK_STRESS, days[name].天數)[1], before = +m.壓力 || 0;
+        if (more) { m.壓力 = Math.min(120, before + more); rec.紀錄.push({ 項目: '連續工作', 時數: 0, 能力: {}, 原因: '', 壓力: m.壓力 - before, 備註: `連續第 ${days[name].天數} 天` }); }
+      }
+      const merged = new Map();
+      for (const r of todayWork(st, world, name).紀錄) {
+        const m = merged.get(r.項目) || { ...r, 時數: 0, 能力: {}, 壓力: 0, 備註: '' };
+        m.時數 += r.時數; m.壓力 += r.壓力; m.原因 ||= r.原因; m.備註 = r.備註 || m.備註;
+        for (const [k, v] of Object.entries(r.能力)) m.能力[k] = (m.能力[k] || 0) + v;
+        merged.set(r.項目, m);
+      }
+      if (gigToday(st, world, name) && !rec.紀錄.some(r => r.時數)) rows.push({ 成員: name, 行程: '通告', 結果: gigToday(st, world, name).status === 'settled' ? '已完成' : '沒有跑，照合約處理' });
+      for (const r of merged.values()) {
+        const gains = Object.entries(r.能力).map(([k, v]) => `${k} +${gainText(v)}`).join('、');
+        rows.push({ 成員: name, 行程: r.時數 ? `${r.項目}・${r.時數} 小時` : r.項目,
+          結果: [gains && `${gains}（${r.原因}）`, r.壓力 && `壓力 ${r.壓力 > 0 ? '+' : ''}${r.壓力}`, r.備註].filter(Boolean).join('，') || '順利完成' });
+      }
+    }
+    world.行程結算 = { year: date.year, day: date.day, month: date.month, date: date.date, rows };
+  }
+  // 到昨天為止連續工作幾天；今天有工作的話，會多加多少壓力
+  function streakOf(st, world, name) {
+    const d = dateOf(st), last = world.連續工作?.[name], days = d && last?.year === d.year && last.day === d.day - 1 ? last.天數 : 0;
+    return { days, next: rowAt(STREAK_STRESS, days + 1)[1] };
+  }
+  const gainText = v => v >= 0.01 || !v ? (Math.floor(v * 100 + 1e-6) / 100).toFixed(2) : v.toFixed(4);
+  // 劇情裡 AI 給的能力加分：換成加練時數，和行程共用當天的量；不會倒退，也不重複加
+  function storyPractice(st, world, changes, activity) {
+    const applied = [], rejected = [], k = SLOTS.indexOf(st.世界.時段);
+    for (const change of changes) {
+      const [, name, , skill] = String(change.path).trim().split('.'), m = has(st.成員, name) && st.成員[name], reject = why => rejected.push({ change, why });
+      const points = Number(change.value);
+      if (!m || !has(m.技能, skill) || (change.op && change.op !== 'add') || !Number.isFinite(points)) { reject('能力欄位或增減量無效'); continue; }
+      if (points <= 0) { if (points < 0) reject('一次失誤不會讓能力倒退'); continue; }
+      const rec = todayWork(st, world, name), act = actAt(st, m, dayIdx(st), k);
+      if (activity?.members?.includes(name)) { reject('已經算在這次工作裡'); continue; }
+      if (!rec.完成[k] && !gigToday(st, world, name) && WORK_SKILLS[act]?.includes(skill)) { reject('這段時間的行程會算，不重複加'); continue; }
+      const hours = Math.min(Math.round(points) * STORY.hours, STORY.max - rec.加練, 10 - rec.時數);
+      if (hours <= 0) { reject('今天練夠了，再練沒有效果'); continue; }
+      rec.加練 += hours;
+      applied.push(...doWork(st, world, name, '加練', hours, { skills: [skill] }));
+    }
+    return { applied, rejected };
+  }
+
+  // ---------- 快捷按鈕（QR）：照今天的行程產生，不花 API ----------
+  // 每種工作：[按鈕上的字, 送給 AI 的說法]。送出去的只寫「去看」，不寫成已經做完
+  const QR_TEXT = { 舞蹈練習: [n => `陪${n}練舞`, '練舞'], 聲樂練習: [n => `陪${n}練唱`, '練唱'], 錄音: [n => `陪${n}錄音`, '錄音'], 綜藝錄影: [n => `陪${n}錄綜藝`, '錄綜藝'], 雜誌拍攝: [n => `探班${n}拍雜誌`, '拍雜誌'],
+    直播: [n => `看${n}直播`, '直播'], 公司會議: [n => `和${n}開會`, '開會'], 舞台演出: [n => `看${n}演出`, '準備上台演出'], 創作: [n => `陪${n}創作`, '創作'] };
+  // 今天還沒跑、現在還能執行的通告
+  const waitingGigs = (st, world) => { const d = dateOf(st); return !d ? [] : list(world, '活動紀錄').filter(a => a.gigId && a.status === 'planned' && a.year === d.year && a.day === d.day && SM.Contracts?.controls(st, world, get(world, '通告紀錄', a.gigId)).execute); };
+  function quickReplies(game) {
+    const st = game?.state, world = game?.world || {}, date = st && dateOf(st);
+    if (!date || st.世界.已結束) return [];
+    const i = dayIdx(st), k = SLOTS.indexOf(st.世界.時段), out = [];
+    // 今天的通告：時段到了才出現，晚上也有
+    for (const a of waitingGigs(st, world)) {
+      const gig = get(world, '通告紀錄', a.gigId), offer = (world.通告 || []).findIndex(x => x.id === a.gigId), names = a.members.join('、');
+      if (offer < 0 || SLOTS.indexOf(a.slot) > SLOTS.indexOf(st.世界.時段)) continue;
+      out.push({ kind: 'gig', gi: offer, members: [...a.members], act: gig.act, label: `陪${names}跑通告「${gig.n}」`, input: `我陪${names}去跑通告「${gig.n}」。` });
+    }
+    // 這個時段的行程：同一件工作的人合成一顆；做過的、休息和自由活動的、有通告的、被劇情帶去別處的不出現
+    const activities = list(world, '活動紀錄').filter(a => !a.spot && a.year === date.year && a.day === date.day);
+    const groups = new Map(), work = world.今日工作?.year === date.year && world.今日工作.day === date.day ? world.今日工作.成員 : {};
+    for (const [name, m] of Object.entries(st.成員 || {})) {
+      const songId = songAt(st, m, i, k), song = songId && !songIssue(world, songId, name) ? songOf(world, songId) : null, act = song ? '錄音' : baseAt(st, m, i, k), hours = slotLeft(st, world, name, k), key = (song ? songId : act) + '|' + hours;
+      if (!hours || !has(QR_TEXT, act) || work[name]?.完成[k] || (+m.體力 === 0 && act !== '舞台演出')) continue;
+      if (m.臨時地點 && m.臨時地點 !== ACT[act]) continue;
+      if (activities.some(a => a.members?.includes(name) && (a.gigId ? a.status !== 'cancelled' : a.slot === st.世界.時段))) continue;
+      if (!groups.has(key)) groups.set(key, { kind: 'work', act, hours, members: [], ...(song ? { songId, song: song.名 } : {}) });
+      groups.get(key).members.push(name);
+    }
+    for (const g of groups.values()) {
+      const names = g.members.join('、');
+      out.push({ ...g, label: g.song ? `陪${names}錄《${g.song}》` : QR_TEXT[g.act][0](names), input: `我去${ACT[g.act] ? ACT[g.act].split('・').pop() : ''}看看${names}${g.song ? `錄《${g.song}》` : QR_TEXT[g.act][1]}的狀況。` });
+    }
+    return out;
+  }
+  // 劇情工作說好之後才付的錢：日子到了自動入帳，年底結清
+  function collectDue(st, world, final) {
+    const d = dateOf(st), due = (world?.待收款 || []).filter(x => final || x.year < d.year || x.day <= d.day);
+    if (!due.length) return;
+    for (const x of due) { st.公司.資金 += x.amount; world.本月收入 += x.amount; world.本月事件.push(`收到「${x.n}」的款項 $${x.amount}。`); }
+    world.待收款 = world.待收款.filter(x => !due.includes(x));
+  }
+  // 待收款的日期：7月3日；超過今年就寫年底結清
+  function dueText(st, x) {
+    const months = dateOf(st).months, month = months.findIndex((n, i) => x.day <= through(months, i + 2));
+    return month < 0 ? '年底結清' : `${month + 1}月${x.day - through(months, month + 1)}日`;
+  }
+  // 劇情裡提前收到清單上的錢：從待收款扣掉，不會到期再收一次
+  function receiveDue(st, world, row, amount) {
+    const got = Math.min(row.amount, Math.max(0, Math.round(amount))), before = st.公司.資金;
+    row.amount -= got; st.公司.資金 += got; world.本月收入 += got; world.本月事件.push(`收到「${row.n}」的款項 $${got}。`);
+    if (!row.amount) world.待收款 = world.待收款.filter(x => x !== row);
+    return { path: '公司.資金', before, after: st.公司.資金, delta: got, reason: `「${row.n}」的待收款`, note: row.amount ? `還有 $${row.amount} 沒收` : '' };
+  }
+  const PAY_WORD = /酬勞|報酬|片酬|通告費|出場費|演出費|代言費|主持費|版稅|訂金|定金|頭款|尾款|餘款|工錢|薪酬/;
+  // 劇情裡的公司收支：同一份工作的錢程式已經算過就不再加，其他收入和花費照算
+  // owned：這回合由程式算錢的工作 [{ name, partner, members, amounts }]；text：玩家輸入和正文，用來核對大額
+  function settleFunds(st, world, changes, owned, text) {
+    const applied = [], rejected = [], squash = t => plainName(t).replace(/[，。、；：,.!！()（）-]/g, ''), said = SM.State.amountsIn(text);
+    const about = (reason, x) => { const n = squash(x.name || x.n), p = squash(x.partner); return (n.length > 1 && reason.includes(n)) || (p.length > 1 && PAY_WORD.test(reason) && reason.includes(p)); };
+    // 拿掉人名和常見字之後什麼都不剩，就只是在講這份工作的錢
+    const bare = (reason, x) => { let rest = reason; for (const n of x.members || []) rest = rest.replaceAll(n, ''); return !rest.replace(new RegExp(PAY_WORD.source, 'g'), '').replace(/收入|收到|領到|拿到|支付|付款|付清|結清|入帳|匯款|匯入|工作|臨時|本次|這次|今天|當場|現場|通告|節目|公司|成員|完成|演出|錄影|綜藝|代言|商演|音樂|電視劇|電影|音樂劇|客串|合作方|對方|製作人|[的了和與及]/g, ''); };
+    const run = (c, exact) => { const r = SM.State.applyChanges(st, [c], { numericDeltasOnly: true, exact }); Object.assign(st, r.state); applied.push(...r.applied); rejected.push(...r.rejected); };
+    const small = [], rows = changes.map(c => ({ c, v: Number(c.value), reason: squash(String(c.reason || '')) }));
+    for (const { c, v, reason } of rows.sort((a, b) => (b.v > 0) - (a.v > 0))) { // 先收再付
+      if (c.op !== 'set' && v > 0) {
+        if (owned.some(x => about(reason, x) || (PAY_WORD.test(reason) && x.amounts.includes(v) && !/昨天|前天|上次|上週|上個月|之前|先前|以前/.test(reason) && !(world.待收款 || []).some(d => about(reason, d))) || (PAY_WORD.test(reason) && bare(reason, x)))) { rejected.push({ change: c, why: '這份工作的錢由程式入帳，不重複加' }); continue; }
+        const due = (world.待收款 || []).filter(x => about(reason, x)), same = due.length ? due : PAY_WORD.test(reason) ? (world.待收款 || []).filter(x => x.amount === v) : [];
+        if (same.length) { applied.push(receiveDue(st, world, same.find(x => x.amount === v) || same[0], v)); continue; }
+      }
+      const exact = c.op !== 'set' && c.decided === true && Number.isFinite(v) && Math.abs(v) > 100000 && said.has(Math.abs(v));
+      if (!exact) { small.push(c); continue; }
+      if (v < 0 && st.公司.資金 + v < 0) { rejected.push({ change: c, why: `公司資金只有 $${st.公司.資金}，付不出來，這筆沒有扣` }); continue; }
+      run(c, true);
+    }
+    if (small.length) { const r = SM.State.applyChanges(st, small, { numericDeltasOnly: true }); Object.assign(st, r.state); applied.push(...r.applied); rejected.push(...r.rejected); }
+    return { applied, rejected };
+  }
+  function nextDate(st, label, world) {
     const w = st.世界;
     if (w.已結束) return boundary(st, '本年度已結束');
     const date = dateOf(st);
@@ -236,6 +652,8 @@
     const yearEnded = monthEnded && date.month === 12;
     // 正式月曆還沒定：先用暫定月曆（一個月 4 週）走到年底，年底一樣可以結算、頒獎
     if (yearEnded && date.year !== 1) return boundary(st, label, fail('pending', '舊存檔已越過第一年，年度結算需確認'));
+    closeDay(st, world);
+    collectDue(st, world, yearEnded);
     clearTempPlaces(st);
     if (yearEnded) {
       writeDate(w, date);
@@ -252,20 +670,21 @@
       endedMonth: monthEnded ? date.month : null, endedYear: monthEnded ? date.year : null });
   }
 
-  function nextDay(st) { return nextDate(st, '+1 天').monthEnded; }
+  function nextDay(st, world) { return nextDate(st, '+1 天', world).monthEnded; }
 
-  function nextSlot(st) {
+  function nextSlot(st, world) {
     const w = st.世界;
     const i = SLOTS.indexOf(w.時段);
-    if (i === SLOTS.length - 1) return nextDate(st, '+半天，進入隔天');
+    if (i === SLOTS.length - 1) return nextDate(st, '+半天，進入隔天', world);
     if (i < 0) return boundary(st, '時間未變', fail('invalid', '目前時段無效'));
+    settleSlot(st, world, i);
     w.時段 = SLOTS[i + 1];
     clearTempPlaces(st);
     return boundary(st, '+半天');
   }
 
   // judgeTime 優先；實際活動小時由活動紀錄提供，和時段推進分開。
-  function advance(st, world, speed, judgeTime) {
+  function advance(st, world, speed, judgeTime, afterGig = false) {
     if (pendingMonth(world))return boundary(st,'月底待處理',fail('pending','請先完成月底後續工作'));
     if (st.世界.已結束) return boundary(st, '本年度已結束');
     const date = dateOf(st);
@@ -276,13 +695,22 @@
     let outcome;
     const jumpDay=judgeTime==='隔天'||(judgeTime!=='下一個時段'&&judgeTime!=='不變'&&speed==='快速')||st.世界.時段==='晚上';
     const moving=judgeTime!=='不變'&&!(judgeTime!=='隔天'&&judgeTime!=='下一個時段'&&speed==='細膩'&&tick%2);
+    // 今天還有通告沒跑：時間不會自己跳到隔天害人缺席。先停在下一場通告的時段，晚上就等玩家去跑或按「結束今天」
+    const waiting=moving?waitingGigs(st,world):[],now=SLOTS.indexOf(st.世界.時段);
+    if(waiting.length&&((afterGig&&waiting.some(a=>a.slot===st.世界.時段))||(jumpDay&&now===SLOTS.length-1)))return boundary(st,'今天還有通告沒跑，時間先停在'+st.世界.時段,{gigWait:true});
+    if(waiting.length&&jumpDay){
+      const later=waiting.map(a=>SLOTS.indexOf(a.slot)).filter(k=>k>now),to=later.length?Math.min(...later):now+1;
+      let moved;while(SLOTS.indexOf(st.世界.時段)<to)moved=nextSlot(st,world);
+      writeDate(st.世界,dateOf(st));world.刻=tick;
+      return {...moved,label:'今天還有通告沒跑，先到'+st.世界.時段,gigWait:true};
+    }
     if(moving&&jumpDay){
       const wait=prepareDayEnd(st,world);if(wait)return wait;
     }
     if (judgeTime === '不變') outcome = boundary(st, '不變');
-    else if (judgeTime === '隔天' || (judgeTime !== '下一個時段' && speed === '快速')) outcome = nextDate(st, '+1 天');
+    else if (judgeTime === '隔天' || (judgeTime !== '下一個時段' && speed === '快速')) outcome = nextDate(st, '+1 天', world);
     else if (judgeTime !== '下一個時段' && speed === '細膩' && tick % 2) outcome = boundary(st, '+2 小時');
-    else outcome = nextSlot(st);
+    else outcome = nextSlot(st, world);
     if (outcome.ok) {
       if (!st.世界.已結束) writeDate(st.世界, dateOf(st));
       world.刻 = tick;
@@ -297,10 +725,10 @@
     if(auto&&!auto.ok)return boundary(st,'危機待結算',{...fail('pending',auto.error),contractDue:true});
     return null;
   }
-  function endDay(st,world) { if(pendingMonth(world))return boundary(st,'月底待處理',fail('pending','請先完成月底後續工作'));return prepareDayEnd(st,world)||nextDate(st,'結束今天'); }
+  function endDay(st,world) { if(pendingMonth(world))return boundary(st,'月底待處理',fail('pending','請先完成月底後續工作'));return prepareDayEnd(st,world)||nextDate(st,'結束今天',world); }
 
   // ---------- 地點與在場成員 ----------
-  // 晚上：只有晚上有通告的成員看得到在哪；其他人行程結束，地點不固定（地圖不顯示，劇情可合理安排）
+  // 晚上：有通告或有排行程的成員看得到在哪；其他人行程結束，地點不固定（地圖不顯示，劇情可合理安排）
   const NIGHT_FREE = '晚上行程結束・地點不固定';
   const locOf = (st, name) => {
     const moved = st.成員?.[name]?.臨時地點;
@@ -308,10 +736,10 @@
     const act = actOf(st, name);
     if (st.世界?.時段 === '晚上') {
       const date = dateOf(st);
-      const gig = Object.values(st.世界.通告行程 || {}).find(x => date && !x.dateNeedsReview && x.year === date.year && x.day === date.day && (x.member === name || x.members?.includes(name)) && x.slot === '晚上');
-      return gig ? ACT[gig.act] || DORM : NIGHT_FREE;
+      const gig = Object.values(st.世界.通告行程 || {}).find(x => date && !x.dateNeedsReview && x.year === date.year && x.day === date.day && (x.member === name || x.members?.includes(name)) && !!x);
+      if (gig || act === FREE || !act) return gig?.slot === '晚上' ? ACT[gig.act] || DORM : NIGHT_FREE;
     }
-    return act === '創作' ? FREE_PLACE : ACT[act] || DORM;
+    return act === '創作' || act === FREE ? FREE_PLACE : ACT[act] || DORM;
   };
   const membersAt = (st, loc) => Object.keys(st.成員 || {}).filter(n => locOf(st, n) === loc);
   // 現在誰在場（團員和其他角色同一份名單）：最新一回合判定記下的名單，地點還一樣就用它；
@@ -331,7 +759,7 @@
     const member = has(st.成員, name) ? st.成員[name] : null;
     const date = dateOf(st);
     const assignment = Object.values(st.世界.通告行程 || {}).find(x => date && !x.dateNeedsReview && x.year === date.year && x.day === date.day && (x.member === name || x.members?.includes(name)));
-    return assignment ? assignment.act : member?.行程?.[dayIdx(st)] || '';
+    return assignment ? assignment.act : actAt(st, member, dayIdx(st), SLOTS.indexOf(st.世界.時段));
   };
 
   // ---------- 排行 ----------
@@ -488,7 +916,15 @@
     do { id = U.uid(prefix); } while (has(world[key], id) || world.通告?.some(g => g.id === id));
     return id;
   };
-  const demoGigs = () => GIGS.map(g => ({ ...g, id: U.uid('gig'), done: '', status: 'offered' }));
+  const demoGigs = (st, skip = []) => { // 沒給 st 就是整個通告庫；skip：不要抽到的名稱
+    let list = GIGS;
+    if (st) { // 先抽一個目前最高等級的，其他從剩下的隨機抽
+      const { count, pay, grades } = gigLimit(st), pool = GIGS.filter(g => grades.includes(g.g) && g.pay <= pay && !skip.some(n => g.n.includes(n)));
+      const best = pool.filter(g => g.g === grades[0]), first = best.length ? [U.pick(best)] : [];
+      list = [...first, ...U.pickSome(pool.filter(g => !first.includes(g)), count - first.length, count - first.length)];
+    }
+    return list.map(g => ({ ...g, act: GIG_ACT[g.type], id: U.uid('gig'), done: '', status: 'offered' }));
+  };
 
   function workCheck(st, world, member, type, partnerId, gigId) {
     if (type === '休息') return { allowed: true, status: 'ok' };
@@ -513,7 +949,7 @@
     if (!Array.isArray(members) || members.length === 0 || new Set(members).size !== members.length ||
         members.some(name => typeof name !== 'string' || !has(st.成員, name))) return fail('invalid', '請選擇有效且不重複的成員');
     if (!Number.isFinite(hours) || hours <= 0) return fail('invalid', '請填入正數的實際時長');
-    if (!Number.isSafeInteger(hours)) return fail('pending', '非整數小時的計算方式待確認');
+    if (!Number.isSafeInteger(hours * 2)) return fail('pending', '時間最小單位是半小時');
     if (hours > 24) return fail('pending', '跨日活動待確認');
     if ((request.day != null && request.day !== date.day) || !SLOTS.includes(slot) || slot !== st.世界.時段) {
       return fail('invalid', '只能開始目前日期與時段的活動');
@@ -527,8 +963,11 @@
         return fail('invalid', '通告的日期、類型或成員與指派不符');
       }
       if (!planned.type) return fail('pending', '通告的活動類型映射待確認');
-    } else if (!ACTS.includes(type) || request.officialShow === true) {
-      return fail('invalid', '未知的活動類型或缺少正式通告');
+    } else if (type === '錄音' && request.officialShow !== true) {
+      const why = members.map(name => songIssue(world, request.songId, name)).find(Boolean);
+      if (why) return fail('invalid', why);
+    } else if (!PLAN_ACTS.includes(type) || request.officialShow === true) {
+      return fail('invalid', has(ACT, type) ? '這種工作要先有通告' : '未知的活動類型或缺少正式通告');
     }
     const eligibility = [];
     for (const member of members) {
@@ -538,14 +977,16 @@
     }
     const activities = list(world, '活動紀錄');
     if (activities.some(x => x.status === 'running')) return fail('pending', '請先完成或撤回進行中的活動');
-    const sameDay = activities.filter(x => x.year === date.year && x.day === date.day &&
+    // 臨時工作只占實際做的時間，不和當天其他行程互斥
+    const sameDay = planned?.spot ? [] : activities.filter(x => !x.spot && x.year === date.year && x.day === date.day &&
       x.members.some(name => members.includes(name)) && x.id !== planned?.id);
     if (sameDay.some(x => x.status === 'planned' && x.gigId && type !== '休息')) {
       return fail('invalid', '成員當天已有通告指派');
     }
-    if (activities.some(x => x.status === 'cancelled' && x.year === date.year && x.day === date.day &&
+    if (!planned?.spot && activities.some(x => x.status === 'cancelled' && x.year === date.year && x.day === date.day &&
         x.type === type && x.members.some(name => members.includes(name)))) return fail('invalid', '當日這項行程已取消，改期方式待確認');
-    if (sameDay.some(x => x.status === 'settled' && (x.slot === slot || x.type === type))) {
+    // 一般行程分三個時段，同一天不同時段可以做同一種工作；有通告的照舊
+    if (sameDay.some(x => x.status === 'settled' && (x.slot === slot || (x.type === type && (x.gigId || gigId))))) {
       return fail('duplicate', '成員已結算同一時段或同日同類活動；拆分活動規則待確認');
     }
     return { ok: true, status: 'ok', date, slot, planned, eligibility };
@@ -556,18 +997,18 @@
     if (!check.ok) return check;
     const { date, slot, planned } = check;
     if (planned && planned.members.length !== request.members.length) return fail('invalid', '通告必須由所有已指派成員執行');
-    const state = U.clone(st), nextWorld = U.clone(world);
+    const state = U.clone(st), nextWorld = U.clone(world), arrive = planned && get(world, '通告紀錄', planned.gigId)?.開始時段 || slot; // 跨回合做的，看開始的時段算不算遲到
     writeDate(state.世界, date);
     const activity = {
       ...planned, id: planned?.id || newId(nextWorld, '活動紀錄', 'activity'),
       type: request.type, members: [...request.members], hours: request.hours, year: date.year,
-      day: date.day, slot, status: 'running'
+      day: date.day, slot, status: 'running', ...(!planned && request.songId ? { songId: request.songId } : {})
     };
-    if(planned&&SLOTS.indexOf(slot)>SLOTS.indexOf(planned.slot)){
+    if(planned&&SLOTS.indexOf(arrive)>SLOTS.indexOf(planned.slot)){
       const gig=get(nextWorld,'通告紀錄',planned.gigId);
       if(gig?.contract&&!Object.keys(gig.contract.late||{}).length){
         // 先保留既有15%預設遲到扣款及B級上限，正式完成後才開放危機協商差額。
-        const attendance={type:'遲到',status:'running',year:date.year,day:date.day,slot:planned.slot,actualSlot:slot,members:[...activity.members]};
+        const attendance={type:'遲到',status:'running',year:date.year,day:date.day,slot:planned.slot,actualSlot:arrive,members:[...activity.members]};
         for(const n of activity.members)(gig.contract.late||={})[n]={rate:15,id:'pending:'+gig.id};
         setGigStatus(nextWorld,gig.id,'accepted',{attendance,contract:gig.contract});
       }
@@ -602,16 +1043,34 @@
     if (st.世界.已結束 || activity.status !== 'running' || st.世界.目前活動?.id !== id ||
         !date || activity.dateNeedsReview || date.year !== activity.year || date.day !== activity.day || st.世界.時段 !== activity.slot ||
         (assessment?.activityId != null && assessment.activityId !== id)) return fail('invalid', '活動未執行或判定與目前活動不符');
+    // 直播：一天最多因為表現好直接加一次人氣，之後的場次改成慢慢累積
+    const lives = activity.type === '直播' && !activity.officialShow, dayWork = world.今日工作?.year === date.year && world.今日工作.day === date.day ? world.今日工作.成員 : {}, liveMarks = {};
+    if (lives) assessment = { ...assessment, members: (assessment.members || []).map(row => { liveMarks[row?.member] = row?.popularityScore; return row?.popularityScore > 7 && dayWork[row.member]?.直播加過 ? { ...row, popularityScore: 7 } : row; }) };
     const result = calculate('calculateActivity', st, activity, assessment);
     if (!result.ok) return result;
     const nextWorld = U.clone(world), state = result.state;
     const gig = get(world, '通告紀錄', activity.gigId);
+    // 能力：和行程表同一條公式，用評分決定效率；通告的評級、付款、人氣照舊
+    const grown = [];
+    for (const name of activity.members) {
+      const row = assessment.members.find(r => r.member === name) || {}, scores = row.scores || {}, base = WORK_SKILLS[activity.type] || [], own = Object.keys(scores).length ? Object.keys(scores) : base;
+      const marks = Object.fromEntries(own.map(k => [k, scores[k] ?? row.contractScores?.[k]])), rec = todayWork(state, nextWorld, name), hours = activity.hours;
+      const up = lives && row.popularityScore > 7, mark = liveMarks[name];
+      if (up) rec.直播加過 = true;
+      if (activity.type !== '休息') grown.push(...doWork(state, nextWorld, name, activity.type, hours, { skills: own, marks, watched: !lives || up || mark < 6, live: lives && mark ? rowAt(MARK_RATE, mark)[1] : 1, songId: activity.songId || '', tired: st.成員[name] }));
+      if (activity.spot) { // 臨時工作：用掉幾小時就扣幾小時，剩下的時間照原本的行程做
+        const used = rec.占用 ||= [0, 0, 0];
+        for (let k = SLOTS.indexOf(activity.slot), left = hours; k < SLOTS.length && left > 0; k++) { const take = Math.min(left, SLOT_HOURS[k] - used[k]); used[k] += take; left -= take; }
+      } else rec.完成[SLOTS.indexOf(activity.slot)] = true;
+    }
     const completed = { ...activity, status: 'settled',
       performance: assessment.members.map(row=>({member:row.member,scores:U.clone(row.scores||{}),...(Number.isInteger(row.showPopularity)?{exposure:row.showPopularity}:{})})) };
+    const notes = ['創作', '錄音'].includes(activity.type) && !gig ? activity.members.map(n => [n, todayWork(state, nextWorld, n).紀錄.at(-1)?.備註]).filter(x => x[1]) : [];
+    if (notes.length) completed.notes = notes.map(([n, t]) => `${n}：${t}`);
     const rating = assessment.awardEvidence;
     if (gig?.type === '代言' && valid100(rating?.brandBefore) && valid100(rating?.brandAfter))
       completed.brand = {before:rating.brandBefore,after:rating.brandAfter};
-    if (['錄音','創作'].includes(activity.type) && valid10(rating?.workScore))
+    if (activity.type === '錄音' && valid10(rating?.workScore)) // 創作看 world.歌曲，寫完才算一件
       completed.workScore = rating.workScore;
     if(gig?.type==='音樂'&&/OST|原聲帶|主題曲/i.test(gig.n||'')&&valid10(rating?.singingScore))completed.singingScore=rating.singingScore;
     if (gig?.programId && gig.episodeId) {
@@ -627,16 +1086,16 @@
       if(saved?.contract){contractPayment=SM.Contracts.pay(state,nextWorld,saved,completed,assessment);if(!contractPayment.ok)return contractPayment;completed.contractCompletion=contractPayment.result;if(saved.attendance?.status==='running')setGigStatus(nextWorld,saved.id,'completed',{attendance:{...saved.attendance,status:'pending'}});}
     }
     recordShowCompletion(state,nextWorld,completed,gig);
-    return success(state, nextWorld, { activity: completed, applied: [...(result.applied||[]),...(contractPayment?.applied||[])], protectedPaths:contractPayment?['公司.資金']:[],
+    return success(state, nextWorld, { activity: completed, applied: [...(result.applied||[]),...grown,...(contractPayment?.applied||[])], protectedPaths:contractPayment?['公司.資金']:[],
       rejected: result.rejected || [], warnings: result.warnings || [], incidents: result.incidents || [] });
   }
 
   // 舞台商演的地圖行程仍用 demo 的 act，能力判定使用演出類型。
   // 12/10：戲劇類分成電視劇、音樂劇、電影（暫定對應：電視劇／電影評表演，音樂劇算舞台演出）。舊存檔的「戲劇」照戲劇算。
   const DRAMA_GIGS = { 電視劇: '戲劇', 電影: '戲劇', 音樂劇: '舞台演出', 戲劇: '戲劇' };
-  const DRAMA_ACT = { 電視劇: '雜誌拍攝', 電影: '雜誌拍攝', 音樂劇: '聲樂練習', 戲劇: '雜誌拍攝' }; // 地圖上去哪裡：拍攝在攝影棚／影視片場、音樂劇排練在練習室
+  const DRAMA_ACT = { 電視劇: '電視劇拍攝', 電影: '電影拍攝', 音樂劇: '音樂劇演出', 戲劇: '電視劇拍攝' }; // 地圖上去哪裡：拍攝在攝影棚／影視片場、音樂劇在演出場館
   // 每種通告類型在地圖上的行程（AI 產生的通告照這個配，才接得起來）
-  const GIG_ACT = { 綜藝: '綜藝錄影', 代言: '雜誌拍攝', 商演: '聲樂練習', 音樂: '錄音', 電視劇: '雜誌拍攝', 電影: '雜誌拍攝', 音樂劇: '聲樂練習' };
+  const GIG_ACT = { 綜藝: '綜藝錄影', 代言: '雜誌拍攝', 商演: '商演演出', 音樂: '錄音', 電視劇: '電視劇拍攝', 電影: '電影拍攝', 音樂劇: '音樂劇演出' };
   function gigActivityType(g) {
     if (has(DRAMA_GIGS, g.type)) return DRAMA_GIGS[g.type];
     if (g.type === '商演') return '演出'; // 數值核心沒有「商演」這種活動，照演出結算（評歌唱／表演／魅力）
@@ -662,6 +1121,11 @@
     const inMonth = gig.day - through(date.months, m);
     const when = date.configured ? `${inMonth}日` : `第${Math.ceil(inMonth / DAYS.length)}週`;
     return `${gig.year && gig.year!==date.year ? yearText(gig.year)+' ' : ''}${monthText(m)} ${when} ${DAYS[(gig.day - 1) % DAYS.length]} ${gig.slot}`;
+  }
+  // 某天（年內第幾天）這位成員的通告：待跑、進行中、完成和缺席都算占掉整天，取消的不算
+  function weekGig(st, world, name, day) {
+    const d = dateOf(st), a = list(world, '活動紀錄').find(x => x.gigId && !x.spot && x.year === d?.year && x.day === day && x.status !== 'cancelled' && !x.dateNeedsReview && x.members?.includes(name));
+    return a ? { name: get(world, '通告紀錄', a.gigId)?.n || a.type, slot: a.slot } : null;
   }
   // 共用正式通告行程；取消、替換、完成均以目前活動紀錄為準。
   function memberGigs(st,world,member) {
@@ -701,11 +1165,12 @@
   }
   function fixGigDates(st, world) { (world.通告 || []).forEach(g => fixGigDate(st, g)); }
 
+  // name：一位成員，或一起去的名單；酬勞是整場的，不會因為人多就變多
   function acceptGig(st, world, gi, name) {
     const offer = Number.isInteger(gi) && world.通告[gi];
     const invited = Array.isArray(offer?.invitedMembers) ? offer.invitedMembers : null;
-    const members = invited || [name];
-    if (!offer || st.世界.已結束 || !members.length || new Set(members).size !== members.length || members.some(n=>!has(st.成員,n)) || (invited && !invited.includes(name))) return fail('invalid', '通告或成員無效，或年度已結束');
+    const picked = [name].flat(), members = invited || picked;
+    if (!offer || st.世界.已結束 || !members.length || new Set(members).size !== members.length || members.some(n=>!has(st.成員,n)) || (invited && !picked.every(n => invited.includes(n)))) return fail('invalid', '通告或成員無效，或年度已結束');
     if (offer.done || (offer.id && get(world, '通告紀錄', offer.id))) return fail('duplicate', '這個通告已經接過了');
     const date = dateOf(st), type = gigActivityType(offer);
     if (!date || !type || !Number.isInteger(offer.day) || !SLOTS.includes(offer.slot)) return fail('pending', '通告日期或活動類型待確認');
@@ -721,17 +1186,15 @@
       if (!rule.allowed) return fail(rule.status === 'pending' ? 'pending' : 'invalid', member+'：'+(rule.reason || '目前不能接取通告'));
     }
     // 原本排的練習、休息等行程會被通告霸佔；只有同一天已經有別的通告或活動時不能接
-    if (list(world, '活動紀錄').some(a =>
-      a.year === date.year && a.day === day && a.status !== 'cancelled' && a.members.some(n=>members.includes(n)))) {
-      return fail('invalid', '該成員那天已經有別的通告或活動');
-    }
+    const taken = members.filter(n => list(world, '活動紀錄').some(a => !a.spot && a.year === date.year && a.day === day && a.status !== 'cancelled' && a.members.includes(n)));
+    if (taken.length) return fail('invalid', taken.join('、') + '那天已經有別的通告或活動');
     if (!Number.isFinite(st.公司?.資金) || !Number.isFinite(world.本月收入)) return fail('invalid', '公司帳務資料無效');
     const state = U.clone(st), nextWorld = U.clone(world), nextOffer = nextWorld.通告[gi];
     writeDate(state.世界, date);
     const gigId = offer.id || newId(nextWorld, '通告紀錄', 'gig');
     const activity = { id: newId(nextWorld, '活動紀錄', 'activity'), type, members: [...members], year: date.year,
       day, hours: null, slot: offer.slot, status: 'planned', gigId, officialShow: true };
-    const deposit = Math.round(meta.contract.pay * 0.3);
+    const deposit = Number.isSafeInteger(offer.deposit) ? U.clamp(offer.deposit, 0, meta.contract.pay) : Math.round(meta.contract.pay * 0.3); // 劇情裡談好的訂金優先
     const label = members.join('、');
     Object.assign(nextOffer, { ...meta, id: gigId, done: label + '・' + DAYS[weekday], status: 'accepted' });
     put(nextWorld, '通告紀錄', { ...nextOffer, activityId: activity.id, member: members[0], members: [...members], day, year: date.year, slot: offer.slot,
@@ -751,6 +1214,289 @@
     if (!gig || gig.status !== 'completed' || !gig.payment?.depositPaid ||
         get(world, '活動紀錄', gig.activityId)?.status !== 'settled') return fail('invalid', '只有已完成的通告可結算尾款');
     return fail('pending','舊通告缺少已確認合約及完整評分，不補造歷史帳務；新通告於活動完成時自動結算');
+  }
+
+  // ---------- 劇情裡的工作：判定 AI 回報發生了什麼，程式記帳 ----------
+  // result：談成（只有邀約）、接下（玩家答應了）、拒絕、完成。還在談、沒談成、只是想做就不回報
+  // 錢：已有合約照合約；談妥多少就多少；沒談到金額才由 AI 估，AI 也沒給就用 spotPay
+  const MAX_DEAL = 10000000;
+  const money = v => v == null || v === '' || !Number.isFinite(+v) ? null : U.clamp(Math.round(+v), 0, MAX_DEAL);
+  function spotPay(st, members) {
+    const fame = Math.max(...members.map(n => +st.成員[n].人氣 || 0)), talk = +st.經紀人?.經紀能力?.談判;
+    return Math.round((10000 + fame * fame * 10) * (Number.isFinite(talk) ? 0.8 + talk / 350 : 1) / 1000) * 1000;
+  }
+  const gradeFor = (st, members) => { const fame = Math.max(...members.map(n => +st.成員[n].人氣 || 0)); return fame >= 80 ? 'A' : fame >= 60 ? 'B' : fame >= 40 ? 'C' : 'D'; };
+  const cut = (v, n) => typeof v === 'string' ? v.replace(/[《》「」\s]+/g, ' ').trim().slice(0, n) : '';
+  const sameName = (a, b) => cut(a, 80).replace(/\s/g, '') === cut(b, 80).replace(/\s/g, '');
+  const readMarks = (st, raw) => { // {"成員":分數} 或 ["成員"]
+    const out = {};
+    for (const [n, v] of Array.isArray(raw) ? raw.map(n => [n, 6]) : Object.entries(U.isObj(raw) ? raw : {})) if (has(st.成員, n)) out[n] = U.clamp(Math.round(Number(U.isObj(v) ? v.score : v)) || 6, 1, 10);
+    return out;
+  };
+  // 同一個節目的不同集：第幾集、特別篇、宣傳直播這些字眼不一樣，就不是同一場
+  const CN_NUM = '零一二三四五六七八九';
+  const cnNum = t => /^\d+$/.test(t) ? +t : t.replace('兩', '二').split('十').reduce((sum, part, i, all) => sum + (all.length === 2 && i === 0 ? (part ? CN_NUM.indexOf(part) : 1) * 10 : part ? CN_NUM.indexOf(part) : 0), 0);
+  const plainName = t => cut(t, 80).replace(/第\s*([\d零一二兩三四五六七八九十]+)\s*([集期回場])/g, (_, n) => `第${cnNum(n)}集`).replace(/\s/g, '');
+  const episodeOf = t => [...plainName(t).matchAll(/第\d+集|特別篇|特輯|番外|幕後|宣傳|直播|預告/g)].map(m => m[0]).sort().join('|');
+  const otherEpisode = (a, b) => { const x = episodeOf(a), y = episodeOf(b); return !!x && x !== y; };
+  // 沒有編號時，用名稱、合作方、成員、日期、時段找。找不到或不只一場都不亂認
+  function matchGig(st, world, raw, members) {
+    const listed = [...world.通告.filter(g => !g.done), ...list(world, '通告紀錄')].filter(g => !g.spot && !['completed', 'cancelled'].includes(g.status)), id = String(raw.gigId || '');
+    if (id) {
+      const hit = listed.find(g => g.id === id);
+      if (!hit) return fail('invalid', '找不到這場通告');
+      return otherEpisode(raw.name, hit.n) ? fail('invalid', `劇情講的不是「${hit.n}」這一場`) : { ok: true, gig: hit };
+    }
+    if (!cut(raw.name, 40)) return { ok: true };
+    const d = dateOf(st), who = g => g.members || g.invitedMembers;
+    let rows = listed.filter(g => plainName(g.n) === plainName(raw.name) && (!raw.partner || !g.partner || sameName(g.partner, raw.partner)) && (!members.length || !who(g) || who(g).some(n => members.includes(n))));
+    if (['完成', '進行中'].includes(raw.result)) rows = rows.filter(g => g.status === 'accepted' && g.year === d.year && g.day === d.day);
+    if (rows.length > 1 && +raw.days > 0) rows = rows.filter(g => g.day === d.day + Math.trunc(+raw.days));
+    if (rows.length > 1 && SLOTS.includes(raw.slot)) rows = rows.filter(g => g.slot === raw.slot);
+    return rows.length > 1 ? fail('invalid', '有好幾場同名的通告，分不出是哪一場') : { ok: true, gig: rows[0] };
+  }
+  // 劇情裡的工作紀錄：存在 world.洽談紀錄，全部保留。沒有「結果」的還沒結束；有「開始時段」的正在做
+  const TALK_DAYS = 14;
+  const openTalks = world => (world?.洽談紀錄 || []).filter(t => !t.結果);
+  const closeTalk = (world, id, result) => { const t = (world.洽談紀錄 || []).find(x => x.id === id); if (t) t.結果 = result; };
+  // 這段文字有沒有講到這份工作：名稱或合作方有兩個字連著對上，或同時講到種類和成員
+  function mentions(t, text) {
+    const key = cut((t.n || '') + ' ' + (t.partner || ''), 120).replace(/節目|電視|電影|音樂|綜藝|代言|商演|廣告|邀約|工作|案子|公司|娛樂|影業|電台|電臺|[^\p{L}\p{N}]/gu, ' ');
+    return key.split(' ').some(w => [...w].some((c, i, all) => i && text.includes(all[i - 1] + c))) || (!!t.type && text.includes(t.type) && (t.members || t.invitedMembers || []).some(n => text.includes(n)));
+  }
+  // 給判定 AI 的只挑最近談過的和這回合講到的，最多 8 份；其他留在紀錄裡
+  function nearTalks(st, world, text) {
+    const d = dateOf(st), rows = openTalks(world).reverse(), hit = rows.filter(t => mentions(t, text));
+    return [...hit, ...rows.filter(t => !hit.includes(t) && d && t.year === d.year && d.day - t.day <= TALK_DAYS)].slice(0, 8);
+  }
+  // 判定沒填編號時，找是哪一份。不只一份就回傳 many，不亂認
+  function findTalk(world, raw, members) {
+    const talks = openTalks(world), id = String(raw.gigId || ''), doing = ['完成', '進行中'].includes(raw.result);
+    if (id) return talks.find(t => t.id === id);
+    const who = t => t.members || t.invitedMembers || [], meet = t => who(t).some(n => members.includes(n));
+    if (cut(raw.name, 40)) {
+      let rows = talks.filter(t => plainName(t.n) === plainName(raw.name));
+      if (rows.length > 1 && raw.partner) rows = rows.filter(t => sameName(t.partner, raw.partner));
+      if (rows.length > 1 && members.length) rows = rows.filter(meet);
+      return rows.length > 1 ? { many: true } : rows[0];
+    }
+    const pool = doing ? talks.filter(t => t.開始時段) : [...talks, ...(world.通告 || []).filter(g => g.story && !g.done)];
+    const rows = pool.filter(t => (raw.partner ? sameName(t.partner, raw.partner) : !raw.kind || t.type === raw.kind) && (!members.length || !who(t).length || meet(t)));
+    return rows.length > 1 ? { many: true } : rows[0];
+  }
+  // 給判定 AI 的前文：還沒結束（或等玩家決定）的工作，附上次談到的那回合；其他時候只附上一回合結尾
+  function talkContext(st, world, turns, text = '') {
+    const done = (turns || []).filter(t => t.status === 'done' && t.narrative), last = done.at(-1);
+    if (!last) return '';
+    const doing = waitingGigs(st, world).map(a => get(world, '通告紀錄', a.gigId)).filter(g => g.開始時段);
+    const works = [...nearTalks(st, world, text), ...(world.通告 || []).filter(g => g.story && !g.done), ...doing].filter(x => x.turn), hit = works.filter(x => mentions(x, text));
+    const ids = (hit.length ? hit : works).map(x => x.turn);
+    const talked = done.filter(t => ids.includes(t.id)).at(-1), show = t => `〔玩家〕${t.input || ''}\n〔正文〕${String(t.narrative).slice(-1500)}`;
+    return '先前內容（已經結算過，只用來了解玩家在回應什麼）：\n' + [talked && show(talked), talked !== last && `〔上一回合結尾〕${String(last.narrative).slice(-400)}`].filter(Boolean).join('\n');
+  }
+  // 判定 AI 用的狀態名稱 → 程式內部的名稱
+  const WORK_RESULT = { 洽談中: '洽談中', 已邀約: '談成', 已接受: '接下', 已取消: '拒絕', 已拒絕: '拒絕', 進行中: '進行中', 已完成: '完成', 談成: '談成', 接下: '接下', 拒絕: '拒絕', 完成: '完成' };
+  // 回傳 null＝這回合沒有；{ ok:false }＝對不上；其他是整理好的資料
+  function readStoryWork(st, world, input) {
+    if (!U.isObj(input) || !has(WORK_RESULT, input.result)) return null;
+    const raw = { ...input, result: WORK_RESULT[input.result] };
+    let talk = findTalk(world, raw, Object.keys(readMarks(st, raw.members)));
+    if (talk?.many) return fail('invalid', '有好幾份工作都符合，分不出是哪一份');
+    if (talk?.story) { raw.gigId = talk.id; talk = null; } // 清單上等玩家決定的邀約
+    if (talk) { // 前面談過的：這回合沒重講的內容用上次談到的
+      raw.gigId = '';
+      raw.name = raw.name || talk.n; raw.partner = raw.partner || talk.partner; raw.kind = has(GIG_ACT, raw.kind) ? raw.kind : talk.type;
+      raw.pay ??= talk.pay; raw.days = +raw.days > 0 ? raw.days : talk.when && talk.year === dateOf(st).year ? talk.when - dateOf(st).day : 0; raw.slot ||= talk.slot;
+      if (!Object.keys(readMarks(st, raw.members)).length) raw.members = talk.members;
+    }
+    const marks = readMarks(st, raw.members), members = Object.keys(marks), match = matchGig(st, world, raw, members), known = match.gig;
+    if (!match.ok) return match;
+    const base = { ok: true, result: raw.result, gigId: known?.id || '', talkId: talk?.id || '', marks, members };
+    if (raw.result === '拒絕') return known || talk ? base : null;
+    if (raw.result === '洽談中') {
+      if (known?.status === 'accepted') return null; // 已經成立的合作不退回洽談中
+      if (!known && !cut(raw.name, 40) && !cut(raw.partner, 80)) return null;
+      return { ...base, kind: known?.type || (has(GIG_ACT, raw.kind) ? raw.kind : ''), name: cut(raw.name, 40), partner: cut(raw.partner, 80), days: Math.trunc(+raw.days) || 0, slot: raw.slot, pay: money(raw.pay) };
+    }
+    if (raw.result === '進行中' && known) return known.status === 'accepted' ? base : null;
+    if (!known && !members.length) return fail('invalid', '沒有寫是哪位成員');
+    if (!known && !has(GIG_ACT, raw.kind)) return fail('invalid', '不認得的工作種類');
+    return { ...base, kind: known?.type || raw.kind, name: cut(raw.name, 40), partner: cut(raw.partner, 80), days: Math.trunc(+raw.days) || 0, slot: raw.slot,
+      pay: money(raw.pay), received: money(raw.received), dueDays: U.clamp(Math.trunc(+raw.dueDays) || 30, 1, 365), hours: U.clamp(Math.round(+raw.hours * 2) / 2 || 4, 0.5, 10),
+      fame: Number.isInteger(raw.fame) ? U.clamp(raw.fame, 0, 3) : null };
+  }
+  function addStoryOffer(st, world, work) {
+    const date = dateOf(st), day = work.days > 0 ? date.day + work.days : null;
+    const offer = { id: newId(world, '通告紀錄', 'gig'), n: work.name || work.kind + '邀約', type: work.kind, g: gradeFor(st, work.members), pay: work.pay ?? spotPay(st, work.members) * 2,
+      fit: '不限', act: GIG_ACT[work.kind], done: '', status: 'offered', partner: work.partner || work.name, invitedMembers: [...work.members], story: true };
+    if (day && day <= through(date.months, 13)) Object.assign(offer, { year: date.year, day, slot: SLOTS.includes(work.slot) ? work.slot : SLOTS[1] });
+    else if (day) return fail('invalid', '日期超過今年');
+    else fixGigDate(st, offer);
+    if (gigPassed(st, offer)) return fail('invalid', '時間已經過了');
+    world.通告.push(offer);
+    return { ok: true, offer };
+  }
+  // 劇情裡的邀約重新約時間。月通告的時間固定，開始談了才能改
+  function moveOffer(st, offer, work) {
+    const d = dateOf(st), day = d.day + work.days;
+    if (!offer.story || offer.programId || !(work.days > 0) || day > through(d.months, 13)) return;
+    Object.assign(offer, { year: d.year, day, slot: SLOTS.includes(work.slot) ? work.slot : offer.slot });
+  }
+  // 洽談中、進行中：記下（或更新）最新條件；清單上已有的邀約就更新報價。內容沒變就不顯示
+  function noteTalk(st, world, work, turnId) {
+    const offer = work.gigId && (world.通告 || []).find(g => g.id === work.gigId && !g.done), d = dateOf(st);
+    if (offer) { offer.story = true; offer.turn = turnId; if (work.pay !== null) offer.pay = work.pay; moveOffer(st, offer, work); return { ok: true }; }
+    const old = work.talkId && (world.洽談紀錄 || []).find(t => t.id === work.talkId), start = old?.開始時段 && old.year === d.year && old.day === d.day ? old.開始時段 : work.result === '進行中' || old?.開始時段 ? st.世界.時段 : '';
+    const next = { id: old?.id || newId(world, '通告紀錄', 'talk'), n: work.name || work.partner, type: work.kind, partner: work.partner, members: work.members, pay: work.pay, when: work.days > 0 ? d.day + work.days : null, slot: SLOTS.includes(work.slot) ? work.slot : '', year: d.year, day: d.day, turn: turnId, ...(start ? { 開始時段: start } : {}) };
+    world.洽談紀錄 = [...(world.洽談紀錄 || []).filter(t => t.id !== next.id), next];
+    if (old && !!old.開始時段 === !!start && old.pay === next.pay && old.members.join() === next.members.join()) return { ok: true };
+    return { ok: true, item: { kind: start ? 'working' : 'talk', id: next.id, name: next.n, type: next.type, members: [...next.members], when: '', pay: next.pay } };
+  }
+  // 談成、接下、拒絕：直接改 st、world，回傳給玩家看的結果
+  function storyDecision(st, world, work, turnId) {
+    if (work.result === '進行中' && work.gigId) { // 已接的通告開始做了：記住開始的時段，下回合做完不算遲到
+      if (!waitingGigs(st, world).some(a => a.gigId === work.gigId)) return fail('invalid', '這場通告今天不能做');
+      const gig = get(world, '通告紀錄', work.gigId), fresh = !gig.開始時段;
+      gig.開始時段 ||= st.世界.時段; gig.turn = turnId;
+      return { ok: true, ...(fresh ? { item: { kind: 'working', id: gig.id, name: gig.n, type: gig.type, members: [...gig.members], when: '', pay: gig.pay } } : {}) };
+    }
+    if (['洽談中', '進行中'].includes(work.result)) return noteTalk(st, world, work, turnId);
+    const talk = work.talkId && (world.洽談紀錄 || []).find(t => t.id === work.talkId);
+    if (work.result === '拒絕' && talk) { closeTalk(world, talk.id, '已取消'); return { ok: true, item: { kind: 'declined', id: talk.id, name: talk.n, type: talk.type, members: [...talk.members], when: '', pay: talk.pay || 0 } }; }
+    const card = (kind, g, extra = {}) => ({ ok: true, item: { kind, id: g.id, name: g.n, type: g.type, members: [...(g.invitedMembers || work.members)], when: gigWhen(st, g), pay: g.pay, ...extra } });
+    let offer = work.gigId ? world.通告.find(g => g.id === work.gigId && !g.done) : null;
+    if (work.gigId && !offer) return fail('duplicate', '這場通告已經接了或不在清單裡');
+    if (work.result === '接下' && !offer?.invitedMembers && !work.members.length) return fail('invalid', '沒有寫是哪位成員接');
+    if (work.result === '拒絕') { const out = card('declined', offer); world.通告 = world.通告.filter(g => g !== offer); return out; }
+    if (offer) { if (work.pay !== null) offer.pay = work.pay; moveOffer(st, offer, work); } // 重新談過價錢、時間
+    else { const added = addStoryOffer(st, world, work); if (!added.ok) return added; offer = added.offer; }
+    if (talk) closeTalk(world, talk.id, '已邀約');
+    if (offer.story) offer.turn = turnId;
+    if (work.result === '談成') return card('offer', offer);
+    const open = !offer.invitedMembers;
+    if (open) offer.invitedMembers = [...work.members];
+    if (work.received !== null) offer.deposit = work.received;
+    const got = acceptGig(st, world, world.通告.indexOf(offer), offer.invitedMembers[0]);
+    if (!got.ok) { // 沒接成：邀約原樣留著，之後還能再接
+      const out = { ...card('offer', offer, { failed: true, note: got.reason }), result: '談成' };
+      offer.story = true; offer.turn = turnId; // 玩家想接，留著繼續協調
+      delete offer.deposit; if (open) delete offer.invitedMembers;
+      return out;
+    }
+    Object.assign(st, got.state); Object.assign(world, got.world);
+    if (talk) closeTalk(world, talk.id, '已接受');
+    return card('accepted', offer, { deposit: got.deposit });
+  }
+  // 真的做了：對得上今天的通告就照原合約；其他是臨時工作，照實際時數
+  function startStoryWork(st, world, work) {
+    const date = dateOf(st), slot = st.世界.時段, { kind, marks } = work;
+    if (!date || st.世界.已結束 || st.世界.目前活動?.status === 'running') return fail('invalid', '現在不能開始工作');
+    let nextWorld = world, gig, planned;
+    if (work.gigId) {
+      planned = waitingGigs(st, world).find(a => a.gigId === work.gigId); gig = planned && get(world, '通告紀錄', work.gigId);
+      if (!gig) return fail('invalid', '這場通告今天不能做');
+      if (work.members.length && !work.members.some(n => planned.members.includes(n))) return fail('invalid', '去的成員不是這場通告的人');
+    } else {
+      nextWorld = U.clone(world);
+      const members = [...work.members], id = newId(nextWorld, '通告紀錄', 'spot'), pay = work.pay ?? work.received ?? spotPay(st, members);
+      const offer = { id, n: work.name || '臨時' + kind, type: kind, g: gradeFor(st, members), pay, fit: '', act: GIG_ACT[kind], partner: work.partner || work.name || '臨時合作方', spot: true };
+      const meta = SM.Contracts.metadata(st, nextWorld, offer, members);
+      planned = { id: newId(nextWorld, '活動紀錄', 'activity'), type: gigActivityType(offer), members, year: date.year, day: date.day, hours: null, slot, status: 'planned', gigId: id, officialShow: true, spot: true, ...(work.fame === 0 ? { quiet: true } : {}) };
+      gig = { ...offer, ...meta, activityId: planned.id, member: members[0], members, year: date.year, month: date.month, day: date.day, slot, status: 'accepted', done: members.join('、') + '・' + DAYS[dayIdx(st)], received: Math.min(pay, work.received ?? pay), dueDays: work.dueDays, payment: { deposit: 0, depositPaid: true, tailPaid: false }, tailStatus: 'pending' };
+      put(nextWorld, '活動紀錄', planned); put(nextWorld, '通告紀錄', gig);
+      if (work.talkId) closeTalk(nextWorld, work.talkId, '已完成');
+    }
+    const hours = gig.spot ? work.hours : 4, begun = beginActivity(st, nextWorld, { type: planned.type, members: [...planned.members], hours, slot, gigId: gig.id, officialShow: true });
+    if (!begun.ok) return begun;
+    const known = Object.values(marks), mean = known.length ? Math.round(known.reduce((sum, n) => sum + n, 0) / known.length) : 6, skills = SM.State.SCORED_ACTIVITIES[planned.type] || ['歌唱'], [core] = SM.Contracts.table[kind];
+    const titles = [...(st.經紀人?.稱號 || [])], fame = work.fame ? [0, 2, 5, 9][work.fame] : null;
+    const members = planned.members.map(member => {
+      const mark = marks[member] ?? mean, row = { member, scores: Object.fromEntries(skills.map(s => [s, mark])), contractScores: Object.fromEntries(core.map(s => [s, mark])), staminaCost: Math.max(1, Math.round(hours)), showStress: Math.max(1, Math.round(hours * 0.75)), showPopularity: fame ?? (gig.spot ? (mark >= 8 ? 5 : 2) : mark) };
+      if (planned.type === '綜藝錄影') row.activityStress = hours > 2 ? 2 : 1;
+      if (+st.成員[member].體力 === 0 && ['演出', '舞台演出'].includes(planned.type)) { // 體力 0 硬上台還是會昏倒
+        let title = '讓' + member + '倒在台上的人'; for (let i = 2; titles.includes(title); i++) title = `讓${member}倒在台上的人（第 ${i} 次）`;
+        titles.push(title); row.collapseTitle = title.slice(0, 40);
+      }
+      return row;
+    });
+    return { ...begun, spot: !!gig.spot, assessment: { activityId: begun.activity.id, showResult: mean >= 8 ? 'good' : mean >= 5 ? 'normal' : 'poor', ...(kind === '音樂' ? { awardEvidence: { workScore: mean, singingScore: mean } } : {}), members } };
+  }
+
+  // ---------- 劇情裡的歌：寫了、拿到、錄了，歌曲清單都會記住 ----------
+  const SONG_STEPS = ['開始寫', '有進展', '寫完', '取得', '錄音', '錄完', '完成製作'];
+  function storySongs(st, world, raw, { activity = null, staminaSet = new Set() } = {}) {
+    const notes = [], rejected = [], applied = [], trained = new Set(), k = SLOTS.indexOf(st.世界.時段), boss = st.經紀人?.姓名;
+    for (const item of (Array.isArray(raw) ? raw : []).slice(0, 20)) {
+      const title = cut(item?.name, 30), by = cut(item?.by, 20), step = item?.status, marks = readMarks(st, item?.members), member = has(st.成員, by);
+      const reject = why => rejected.push({ change: { path: '劇情裡的歌' + (title ? `《${title}》` : '') }, why });
+      if (!SONG_STEPS.includes(step)) { reject('不認得的進度'); continue; }
+      const write = ['開始寫', '有進展', '寫完'].includes(step), all = songs(world);
+      // 先用 ID 認；沒有 ID 才比歌名、舊名，再看創作者和進度。還是不只一首就不改
+      let song = all.find(x => x.id === item?.songId), fresh = false;
+      if (!song && title) {
+        const now = all.filter(x => sameName(x.名, title)), own = x => x.作者 === by || x.協作?.includes(by), only = (rows, test) => { const some = rows.filter(test); return some.length ? some : rows; };
+        let rows = now.length ? now : all.filter(x => x.舊名?.some(n => sameName(n, title)));
+        if (by && ['開始寫', '寫完', '取得'].includes(step) && !rows.some(own)) rows = rows.filter(x => !member && !has(st.成員, x.作者)); // 不同人寫的同名歌是另一首
+        if (rows.length > 1 && by) rows = only(rows, own);
+        if (rows.length > 1) rows = only(rows, x => write || step === '取得' ? !x.完成 : x.完成 && !x.錄完);
+        if (rows.length > 1) { reject('有好幾首同名的歌，分不出是哪一首'); continue; }
+        song = rows[0];
+      }
+      if (song?.暫名 && title && !sameName(song.名, title)) renameSong(world, song.id, title);
+      // 成員正在寫、還沒取名的那首，就是劇情裡取了名字的這首
+      if (!song && write && member) { const open = all.filter(x => x.作者 === by && !x.完成 && (x.暫名 || !title)); if (open.length > 1 && !title) { reject('有好幾首正在寫，分不出是哪一首'); continue; } if (open.length === 1) { song = open[0]; if (title) renameSong(world, song.id, title); } }
+      if (!song && !title && !write) { const open = all.filter(x => x.完成 && !x.錄完); if (open.length === 1) song = open[0]; }
+      if (!song) {
+        if (!by || (!title && !(write && member))) { reject('要有歌名和是誰寫的'); continue; }
+        if (!write && step !== '取得') { reject('歌曲清單裡沒有這首，先寫出來或拿到才能錄'); continue; }
+        song = newSong(st, world, by, title); fresh = true;
+        if (!member) song.來源 = by === boss ? '經紀人' : '外部';
+      }
+      const mates = (Array.isArray(item.with) ? item.with : []).map(n => cut(n, 20)).filter(n => n && n !== song.作者);
+      if (mates.length) song.協作 = [...new Set([...(song.協作 || []), ...mates])].slice(0, 6);
+      if (typeof item.note === 'string' && item.note.trim() && !song.備註) noteSong(world, song.id, item.note);
+      const mark = marks[song.作者] ?? Object.values(marks)[0] ?? 6;
+      // 這段時間做了幾小時：這格本來就是這件事（或空著）就算整格，不然當作額外加練
+      const work = (name, act, score) => {
+        const m = st.成員[name], rec = todayWork(st, world, name), plan = actAt(st, m, dayIdx(st), k);
+        if (activity?.members?.includes(name)) return;
+        const whole = !rec.完成[k] && slotLeft(st, world, name, k) > 0 && !gigToday(st, world, name) && [act, FREE].includes(plan), hours = whole ? slotLeft(st, world, name, k) : Math.min(STORY.hours, STORY.max - rec.加練, 10 - rec.時數);
+        if (hours <= 0) return;
+        if (whole) { rec.完成[k] = true; if (!staminaSet.has(name)) m.體力 = Math.max(0, m.體力 - Math.round(hours)); } else rec.加練 += hours;
+        trained.add(name + (act === '創作' ? '.創作' : '.歌唱'));
+        applied.push(...doWork(st, world, name, act, hours, { songId: song.id, marks: { [act === '創作' ? '創作' : '歌唱']: score } }));
+      };
+      if (write && !song.完成) {
+        if (has(st.成員, song.作者)) work(song.作者, '創作', mark);
+        else { const add = Math.min(100 - song.進度, 20); song.進度 += add; song.分數 += add * mark; if (song.進度 >= 100) finishDemo(st, song); } // 經紀人或外面的人寫，沒有創作能力可以算
+      }
+      if (['寫完', '取得'].includes(step) && !song.完成) { // 劇情說寫完就是寫完；剩下的進度照這次表現算
+        const rest = 100 - song.進度, m = st.成員[song.作者], score = m ? U.clamp(partScore(m.技能.創作, m.壓力, mark, 0) + song.差異, 1, 10) : mark;
+        song.分數 += rest * score; finishDemo(st, song);
+      }
+      if (step === '錄音' || step === '錄完') {
+        const names = Object.keys(marks).filter(n => !songIssue(world, song.id, n));
+        if (!names.length) { reject(songIssue(world, song.id, Object.keys(marks)[0]) || '沒有寫是誰錄的'); continue; }
+        for (const n of names) {
+          work(n, '錄音', marks[n]); setSinger(world, song.id, n, true);
+          const part = song.錄音[n] ||= { 進度: 0, 分數: 0 };
+          if (step === '錄完' && part.進度 < 100) { const m = st.成員[n]; part.分數 += (100 - part.進度) * U.clamp(partScore(m.技能.歌唱, m.壓力, marks[n], 0), 1, 10); part.進度 = 100; dropSong(st, n, song.id, dayIdx(st), k); }
+        }
+      }
+      if (step === '完成製作' && !finishSong(st, world, song.id)) { reject('演唱名單上還有人沒錄好'); continue; }
+      notes.push({ kind: 'song', id: song.id, name: song.名, by: song.作者, text: (fresh ? '加入歌曲清單，' : '') + (song.完成 ? songStatus(song) : `寫到 ${Math.floor(song.進度)}%`) });
+    }
+    return { notes, rejected, applied, trained };
+  }
+  // 給劇情 AI 的本月通告：只有資料
+  const offerBrief = (st, world) => (world?.通告 || []).filter(g => !g.done && !gigPassed(st, g)).map(g => ({ 名稱: g.n, 類型: g.type, 合作方: g.partner, 時間: gigWhen(st, g), 酬勞: g.pay, 適合定位: g.fit || undefined, 成員: g.invitedMembers, 狀態: g.story ? '已邀約，等待玩家決定' : '可接，尚未承接' }));
+  // 給判定 AI 對照的通告清單
+  function gigBrief(st, world, text = '') {
+    const offers = [], rows = nearTalks(st, world, text).reverse().map(t => ({ gigId: t.id, 名稱: t.n, 類型: t.type, 合作方: t.partner, 成員: t.members, 最新報價: t.pay, 狀態: t.開始時段 ? '進行中' : '洽談中' }));
+    for (const g of world?.通告 || []) if (!g.done && !gigPassed(st, g)) (g.story ? rows : offers).push({ gigId: g.id, 名稱: g.n, 類型: g.type, 合作方: g.partner, 時間: gigWhen(st, g), 酬勞: g.pay, ...(g.invitedMembers ? { 成員: g.invitedMembers } : {}), 狀態: g.story ? '已邀約，等待玩家決定' : '可接，尚未承接' });
+    const today = waitingGigs(st, world).map(a => a.gigId);
+    for (const a of list(world || {}, '活動紀錄')) { const g = a.gigId && a.status === 'planned' && get(world, '通告紀錄', a.gigId); if (g) rows.push({ gigId: g.id, 名稱: g.n, 類型: g.type, 合作方: g.partner, 時間: gigWhen(st, g), 成員: a.members, 狀態: !today.includes(g.id) ? '已接' : g.開始時段 ? '進行中' : '已接，今天要做' }); }
+    return [...offers.slice(0, Math.max(0, 14 - rows.length)), ...rows]; // 太多時先省略月通告，談過、接下的都留著
   }
 
   // ---------- 事件 ----------
@@ -790,7 +1536,7 @@
     const date = dateOf(st);
     if (event.type === '取消' && event.activityId == null && date && !st.世界.已結束 &&
         event.day === date.day && has(st.成員, event.member) && ACTS.includes(request.activityType) &&
-        request.activityType !== '休息' && actOf(st, event.member) === request.activityType) {
+        request.activityType !== '休息' && request.activityType !== FREE && actOf(st, event.member) === request.activityType) {
       const matches = list(world, '活動紀錄').filter(a => a.year === date.year && a.day === date.day &&
         a.type === request.activityType && a.members.includes(event.member));
       if (matches.length) {
@@ -976,8 +1722,7 @@
       st.世界.本月回歸 = comeback;
       planRivals(st, world, date.year, date.month, comeback, Math.max(2, date.date));
       delete world.首月通告失敗;
-      world.新通告待提 = true; // 下一回合告訴劇情 AI 一次
-      if (world.通告來源 === 'demo') world.通告 = [...world.通告.filter(g => g.done || (g.programId && !gigPassed(st,g))), ...demoGigs().filter(g=>!g.n.includes('《週末大挑戰》') || !world.綜藝檔案?.weekend)];
+      if (world.通告來源 === 'demo') world.通告 = [...world.通告.filter(g => g.done || (g.programId && !gigPassed(st,g))), ...demoGigs(st, [...world.通告.map(g => g.n), ...(world.綜藝檔案?.weekend ? ['《週末大挑戰》'] : [])])];
       fixGigDates(st, world);
     }
     return r;
@@ -1124,7 +1869,8 @@
       });
       const individual=['年度品牌代言人','戲劇演技新人獎','年度創作新星'].includes(rule.title);
       const rowFor=(a,member)=>{const perf=(a.performance||[]).filter(r=>!member||r.member===member);return {score:rule.title==='最佳 OST'&&valid10(a.singingScore)?a.singingScore:average(perf.flatMap(r=>rule.skills.map(k=>r.scores?.[k]).filter(valid10))),exposure:average(perf.map(r=>r.exposure).filter(valid10)),brand:a.brand,workScore:a.workScore};};
-      const rowsFor=member=>matches.filter(a=>!member||a.members?.includes(member)||a.performance?.some(r=>r.member===member)).map(a=>rowFor(a,member)).filter(a=>a.score!==null);
+      const rowsFor=member=>matches.filter(a=>!member||a.members?.includes(member)||a.performance?.some(r=>r.member===member)).map(a=>rowFor(a,member)).filter(a=>a.score!==null)
+        .concat(rule.title==='年度創作新星'?songs(world).filter(x=>x.完成?.year===year&&!x.來源&&x.作者===member).map(x=>({score:x.品質,exposure:null,workScore:x.品質})):[]);
       const pool=individual?groups.flatMap(g=>g.me?Object.entries(st.成員||{}).map(([member,m])=>({...g,name:member,member,group:g.name,popularity:m.人氣??g.popularity})): (RIVAL_MEMBERS[g.name]||[]).map(member=>({...g,name:member,member,group:g.name}))):groups;
       function points(g) {
         const rs=(g.me?rowsFor(g.member):(world.年度對手表現||[]).filter(r=>r.year===year&&r.group===(g.group||g.name)&&r.award===rule.title&&(!individual||r.member===g.member)))
@@ -1138,10 +1884,10 @@
         if(['最佳 OST','年度創作新星'].includes(rule.title))return 0.5*score*10+0.5*average(rs.map(r=>r.workScore))*10;
         return rule.title==='最佳舞台表演獎'?0.9*score*10+count:0.8*score*10+0.2*g.reputation;
       }
-      award(rule.title,'全年已記錄表現取平均；依獎項納入次數、曝光、品牌提升或作品評價，缺少依據不入圍',points,{times:matches.length,individual},pool);
+      award(rule.title,'全年已記錄表現取平均；依獎項納入次數、曝光、品牌提升或作品評價，缺少依據不入圍',points,{times:rule.title==='年度創作新星'?matches.filter(a=>valid10(a.workScore)).length+songs(world).filter(x=>x.完成?.year===year&&!x.來源).length:matches.length,individual},pool);
     }
     const team=teamWord(setup),gender={STARLIGHT:'男團',NOVA:'男團',VELVET:'女團',AURORA:'女團',[PRESET_GROUPS.boy]:'男團',[PRESET_GROUPS.girl]:'女團'};
-    award('年度最佳'+team,'年末人氣、口碑及年度已記錄成果',g=>0.5*g.popularity+0.4*g.reputation+Math.min(10,g.me?done.length:(world.年度對手表現||[]).filter(r=>r.group===g.name&&r.year===year).length),{},groups.filter(g=>g.me||team==='團體'||gender[g.name]===team));
+    award('年度最佳'+team,'年末人氣、口碑及已完成的通告',g=>0.5*g.popularity+0.4*g.reputation+Math.min(10,g.me?done.filter(a=>a.gigId).length:(world.年度對手表現||[]).filter(r=>r.group===g.name&&r.year===year).length),{},groups.filter(g=>g.me||team==='團體'||gender[g.name]===team));
     const grand=award('年度大賞','年度整體影響力（粉絲、人氣、口碑合計）',g=>g.influence,{grand:true});
     const rank=grand?.nominees.findIndex(n=>n.me)+1;
     return {awards,skipped,rank:!grand.won&&myRank(st,world)===null?null:rank,works:'年度歌曲、最佳 MV、年度專輯：作品紀錄完成後加入'};
@@ -1251,7 +1997,7 @@
     if (g.人氣 == null) g.人氣 = 62;
     Object.values(st.成員 || {}).forEach((m, i) => {
       if (m.頭像 && window.SM_IMAGES?.restorePortrait) m.頭像 = window.SM_IMAGES.restorePortrait(m.頭像);
-      if (!Array.isArray(m.行程)) m.行程 = defaultSchedule(i);
+      if (!Array.isArray(m.行程)) Object.assign(m, defaultPlan(m.定位));
       if (typeof m.顏色 !== 'string' || !/^#[0-9a-f]{3,8}$/i.test(m.顏色)) m.顏色 = color(i); // 讀檔時顏色只收 #色碼，其他換回預設色
     });
     const defaults = initial(setup);
@@ -1288,6 +2034,10 @@
     }
     migrateDate(st, world);
     fixGigDates(st, world);
+    // 舊通告的行程名稱（商演寫成聲樂練習、戲劇寫成雜誌拍攝）換成正確的
+    const typeOf = id => (get(world, '通告紀錄', id) || world.通告.find(g => g.id === id))?.type, fixed = { ...GIG_ACT, 戲劇: DRAMA_ACT.戲劇 };
+    for (const gig of [...world.通告, ...list(world, '通告紀錄')]) if (has(fixed, gig?.type) && ['聲樂練習', '雜誌拍攝'].includes(gig.act)) gig.act = fixed[gig.type];
+    for (const [id, x] of Object.entries(st.世界.通告行程 || {})) if (has(fixed, typeOf(id)) && ['聲樂練習', '雜誌拍攝'].includes(x?.act)) x.act = fixed[typeOf(id)];
   }
 
   function migrate(game) {
@@ -1300,6 +2050,9 @@
       }
     }
     migratePair(game.state, game.world, game.setup);
+    game.world.練習種子 ||= String(game.id || 'starmaker');
+    // 舊存檔讀進來：今天已經過去的時段不補算
+    if (!game.world.今日工作 && dateOf(game.state)) for (const name of Object.keys(game.state.成員 || {})) todayWork(game.state, game.world, name).完成 = SLOTS.map((_, k) => k < SLOTS.indexOf(game.state.世界.時段));
     for (const turn of game.turns || []) {
       if (!U.isObj(turn?.snapshot)) continue;
       if (Array.isArray(turn.worldUndo)) migratePair(turn.snapshot, {}, game.setup); // 只記變更的樓層：世界在最後一層和目前世界裡補齊
@@ -1317,7 +2070,7 @@
     return game;
   }
 
-  SM.World = { payTerms, payDetail, GIG_ACT, gigPassed, gigWhen, memberGigs, fixGigDate, fixGigDates, DRAMA_GIGS, DRAMA_ACT, gigActivityType, yearText, monthText, ymText, MONTHS, zhMonth, migrate, ZONES, LOC, OFFICE, mapFor, placeLabel, AGENCY, OUTSIDERS, ACT, ACTS, DAYS, SLOTS, WEEKS_PER_MONTH, COLORS, GIGS, RIVALS, SPEED_LABEL, defaultSchedule, color, initial,
+  SM.World = { gigLimit, demoGigs, talkContext, placeOf, payTerms, payDetail, GIG_ACT, gigPassed, gigWhen, memberGigs, fixGigDate, fixGigDates, DRAMA_GIGS, DRAMA_ACT, gigActivityType, yearText, monthText, ymText, MONTHS, zhMonth, migrate, ZONES, LOC, OFFICE, mapFor, placeLabel, FREE, SLOT_HOURS, planAct, actAt, baseAt, songAt, PLAN_ACTS, songOf, songStatus, songIssue, setSinger, renameSong, planSong, dropSong, songBrief, recorded, recordQuality, partScore, streakOf, readStoryWork, storyDecision, startStoryWork, storySongs, gigBrief, offerBrief, finishSong, noteSong, spotPay, slotLeft, dueText, matchGig, settleFunds, newGrowth, growthTold, cellPassed, setPlan, weekGig, overtimeOf, effectiveHours, grow, gateOf, levelOf, storyPractice, waitingGigs, quickReplies, AGENCY, OUTSIDERS, ACT, ACTS, DAYS, SLOTS, WEEKS_PER_MONTH, COLORS, GIGS, RIVALS, SPEED_LABEL, defaultPlan, color, initial,
     PROGRAMS, showCandidates, showPlans, planShow, showBrief, endingFor, checkBankruptcy,
     dateOf, dayIdx, timeText, sceneText, advance, endDay, nextDay, locOf, membersAt, presentNow, presentForPrompt, actOf, myScore, influence, ranking, myRank, rankText, agencyGroup, PRESET_GROUPS, addRivalNews, rivalNews, rivalEvidence, rivalMonth, RIVAL_LEVELS, RIVAL_MEMBERS, planRivals, publishRivals, rivalMonthNews, lastTrouble, acceptGig, settleGigPayment, checkActivity, beginActivity, settleActivity, registerEvent, settleEvent, monthEnd, initMonthWork, monthPending, pendingMonth, completeMonthTask, runMonthTasks, MONTH_TASKS, yearEnd, yearAwards, AWARD_RULES, fallbackAdvice };
 })();

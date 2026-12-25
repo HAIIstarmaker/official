@@ -67,6 +67,7 @@ html.reduce-motion .cover *{opacity:1!important}
 .setup-top{display:flex;align-items:center;gap:10px;min-height:76px;padding:18px 56px 26px 0;box-sizing:border-box}
 .brand{border:0;padding:0;font-family:var(--font-display);font-size:18px;letter-spacing:.04em;cursor:pointer}
 .brand:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+@media (max-width:1100px){.gear,.fs-btn,.music-btn{position:absolute}} /* 視窗窄時跟著頁面捲走，不蓋到設定內容 */
 .steps{display:flex;gap:4px;padding:6px;margin-bottom:16px;overflow-x:auto}
 .step-dot{flex:1;min-width:62px;border:none;background:transparent;cursor:pointer;padding:8px 4px;border-radius:10px;color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .step-dot .n{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-family:var(--font-display)}
@@ -185,6 +186,16 @@ html[data-skin="c"] .footer{background:#fff;border-top:3px solid #111}
 .nav-prev{left:12px}.nav-next{right:12px}
 html.reduce-motion .carousel-card{transition:none}
 @media (max-width:420px){.carousel-stage{height:220px}.carousel-deck{width:136px;height:184px}.carousel-card.state-left{transform:translateX(-100px) translateZ(-40px) rotateY(28deg)}.carousel-card.state-right{transform:translateX(100px) translateZ(-40px) rotateY(-28deg)}}
+@media (min-width:641px){ /* 電腦：團員頭像縮小，跟能力並排 */
+.editor .carousel-stage{height:164px;margin:0}
+.editor .carousel-deck{width:104px;height:136px}
+.editor .carousel-card.state-left{transform:translateX(-66px) translateZ(-40px) rotateY(28deg)}
+.editor .carousel-card.state-right{transform:translateX(66px) translateZ(-40px) rotateY(-28deg)}
+.editor .carousel-nav-btn{width:28px;height:28px;font-size:15px}
+.editor .nav-prev{left:6px}.editor .nav-next{right:6px}
+.editor .carousel-card .card-tag{padding:5px;font-size:11px}
+.editor .card-frosted{gap:4px}.editor .frosted-icon{font-size:24px}
+}
 .url-row .btn{white-space:nowrap;flex:none}
 /* 性別與年齡並排 */
 #mgr-fields{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);column-gap:28px}
@@ -216,7 +227,7 @@ html.reduce-motion .carousel-card{transition:none}
 .editor .member-details .radar{grid-column:2;grid-row:3/5;align-self:center}
 .editor .skill-row{grid-template-columns:3em minmax(0,1fr) 46px auto;min-height:36px}
 .editor .member-details>*{min-width:0}
-.editor .portrait-row .text-in{width:100%;min-width:0}
+.editor .portrait-row .text-in{flex:1 1 180px;width:auto;min-width:0}
 .editor .member-top,.editor .mini-stats{flex-wrap:wrap}
 .editor .member-top input.text-in{min-width:7em}
 .editor .mini-stats span{display:inline-flex;align-items:center}

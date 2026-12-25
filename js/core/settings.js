@@ -39,7 +39,7 @@
       temperature: 0.9,
       judgeTemperature: 0.3,
       contextTokens: 128000,   // 輸入上限（酒館的「上下文長度」）：送出的提示詞超過就從最舊的歷史回合開始拿掉
-      maxTokens: 12000,        // 輸出上限（酒館的「回覆長度」）
+      maxTokens: 15000,        // 輸出上限（酒館的「回覆長度」）
       timeoutSec: 60,          // 填表、記憶、小手機的等待上限（主 API 固定等 15 分鐘）
       retries: 2,
       stream: true             // 邊生成邊顯示（服務不支援時自動改回一般模式）
@@ -87,9 +87,10 @@
     // 舊設定存的是舊預設 4000；玩家自己改過的數字照舊
     if (U.isObj(obj?.worldbook) && !obj.worldbook.version && s.worldbook.budgetChars === 4000) s.worldbook.budgetChars = DEFAULTS.worldbook.budgetChars;
     s.worldbook.version = DEFAULTS.worldbook.version;
-    // 回覆長度舊預設 1500 換成 12000；玩家自己調過的不動
+    // 回覆長度的舊預設（1500、12000）換成現在的預設；玩家自己調過的不動
     if (U.isObj(obj?.api) && !obj.api.tokensVersion && s.api.maxTokens === 1500) s.api.maxTokens = DEFAULTS.api.maxTokens;
-    s.api.tokensVersion = 2;
+    if (U.isObj(obj?.api) && !(obj.api.tokensVersion >= 3) && s.api.maxTokens === 12000) s.api.maxTokens = DEFAULTS.api.maxTokens;
+    s.api.tokensVersion = 3;
     for (const key of ['mergeL2','mergeL3','mergeL4']) {
       const n = s.memory[key];
       if (!Number.isInteger(n) || n < 2 || n > 24) s.memory[key] = DEFAULTS.memory[key];

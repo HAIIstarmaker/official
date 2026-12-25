@@ -133,6 +133,7 @@
         <div class="log" id="log" aria-live="polite"></div>
         <div id="turn-error"></div>
         <div class="opts" id="opts"></div>
+        <div class="qr" id="qr" role="group" aria-label="今天的行程" hidden></div>
         <form class="say" id="say">
           <div class="say-more">
             <button class="mbtn ghost" id="saymenu" type="button" aria-label="更多操作" title="更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="saymenu-pop">⋮</button>
@@ -159,23 +160,18 @@
         <div class="adetail panel" id="detail"></div>
       </section>
       <section class="view" id="v-schedule" hidden>
-        <div class="viewhead"><h2>行程管理</h2><span class="legend">「全團」那一列會一次套用到所有成員；個人列可單獨調整</span></div>
-        <div class="panel" style="padding:14px"><div class="tablewrap"><table class="sched" id="sched"></table></div><div id="scheduled-gigs" style="margin-top:14px"></div></div>
-        <div class="panel" style="padding:14px;margin-top:12px">
-          <h3>執行活動</h3>
-          <p class="legend" id="activity-availability"></p>
-          <p class="legend" id="activity-gig"></p>
-          <label class="ctrl"><span class="label">參與成員（可複選）</span><select id="activity-members" multiple size="4"></select></label>
-          <label class="ctrl"><span class="label">活動類型</span><select id="activity-type"></select></label>
-          <label class="ctrl"><span class="label">實際時長（小時）</span><input id="activity-hours" type="number" min="1" step="1" placeholder="請確認實際時長" inputmode="numeric"></label>
-          <div class="turn-tools"><button class="mbtn ghost" type="button" id="activity-check">確認工作資格</button><button class="mbtn" type="button" id="activity-start">開始活動</button><button class="mbtn ghost" type="button" id="activity-clear-gig">一般活動</button></div>
-          <p id="activity-status" class="legend" aria-live="polite"></p>
+        <div class="viewhead"><h2>行程管理</h2><span class="legend">先選格子，再挑活動</span></div>
+        <div class="panel" style="padding:14px">
+          <div class="planbar"><div class="tabs" id="plan-who" role="group" aria-label="排誰的行程"></div><div class="tabs" id="plan-scope" role="group" aria-label="改哪一種"></div></div>
+          <p class="legend" id="plan-name"></p>
+          <div class="planner"><div class="tablewrap"><table class="sched" id="sched"></table></div><div id="plan-acts"></div></div>
+          <div class="turn-tools" style="margin-top:10px"><button class="mbtn ghost" type="button" id="plan-copy">套用全團</button><button class="mbtn ghost" type="button" id="plan-clear">全部清成自由活動</button></div>
+          <p class="legend" id="sched-rule" style="margin-top:10px"></p><div id="songs" style="margin-top:14px"></div><div id="day-result" style="margin-top:14px"></div><div id="scheduled-gigs" style="margin-top:14px"></div>
         </div>
       </section>
       <section class="view" id="v-gigs" hidden>
         <div class="viewhead"><h2>本月通告</h2><span class="legend" id="gig-legend">成員定位符合通告需求時，本次個人合約評分加 0.3 分（最高 10 分）。</span></div>
         <div id="gig-ai"></div>
-        <div class="panel" id="show-programmes" style="padding:14px;margin-bottom:12px"></div>
         <div id="contract-partners" style="display:flex;flex-direction:column;gap:8px"></div>
         <div id="giglist" style="display:flex;flex-direction:column;gap:12px"></div>
       </section>
@@ -185,6 +181,7 @@
       </section>
       <section class="view" id="v-report" hidden>
         <div class="viewhead"><h2>過往月報</h2><span class="legend">每月結算時，新的月報會直接在主畫面跳出；這裡保存所有歷史月報</span></div>
+        <div class="money panel" id="company-money"></div>
         <div class="report panel" id="annual-report" hidden></div>
         <div id="reportlist" style="display:flex;flex-direction:column;gap:12px"></div>
       </section>

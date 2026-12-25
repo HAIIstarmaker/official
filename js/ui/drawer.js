@@ -172,7 +172,7 @@
     return `<select class="select-in" ${attr}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   }
   const profLabel = pr => `${pr.name}・${(SM.API.PROVIDERS[pr.provider] || {}).label || pr.provider}${pr.connectedAt ? '' : '（未連線）'}${pr.fromFile ? '・金鑰檔' : ''}`;
-  const ROLE_ROWS = [['judge', '填表 API', '判定欄、數值'], ['memory', '記憶 API', '整理前情摘要'], ['phone', '小手機 API', '小手機功能還沒做，先記住設定']];
+  const ROLE_ROWS = [['judge', '填表 API', '判定欄、數值'], ['memory', '記憶 API', '整理前情摘要'], ['phone', '小手機 API', '訊息、電話、社群貼文']];
   function secApi() {
     const a = S.get('api');
     const P = SM.API.PROVIDERS;
@@ -393,7 +393,7 @@
         ${switchRow('api.stream', '邊生成邊顯示（串流；服務不支援時自動改回一般）')}
         ${rangeRow('api.temperature', '溫度（越高越有創意）', 0, 2, 0.05)}
         ${rangeRow('api.timeoutSec', '其他 API 逾時秒數（填表、記憶、小手機；寫正文的主 API 固定等 15 分鐘）', 10, 300, 5, v => v + ' 秒')}
-        ${rangeRow('api.retries', '其他 API 自動重試次數（主 API、HTTP 錯誤除外）', 0, 5, 1, v => v + ' 次')}
+        ${rangeRow('api.retries', '其他 API 自動重試次數（主 API、HTTP 錯誤除外；429 會自動等）', 0, 5, 1, v => v + ' 次')}
       </div>
       <div class="row-inline preset-tools" style="margin:10px 0 8px;flex-wrap:wrap"><input class="text-in" data-preset-q placeholder="搜尋條目名稱或內容" value="${esc(presetQ)}" style="flex:1;min-width:0"><label class="note" style="white-space:nowrap"><input type="checkbox" data-preset-onlyon ${presetOnlyOn ? 'checked' : ''}> 只看目前套用</label><button class="btn btn-sm" type="button" data-preset-add>＋ 新增條目</button></div>
       <div class="note preset-meta"><span>共 ${total} 條，目前套用 ${onCount} 條。${SM.Preset.isCustom() ? '目前用的是你改過的預設（存在這台電腦的瀏覽器）。' : ''}</span>${sendTokens ? `<span title="照現在的預設、世界書和歷史估算，每回合會變；實際以 AI 服務回報為準">送出約 ${sendTokens.toLocaleString()}／${(+S.get('api.contextTokens') || 0).toLocaleString()} tokens</span>` : ''}</div>

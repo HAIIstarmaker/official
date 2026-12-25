@@ -95,7 +95,7 @@
     $('.chips', fieldEl).innerHTML = all.map(o => {
       const on = def.multi ? selected.includes(o) : val === o;
       return `<button type="button" class="chip${def.opts.includes(o) ? '' : ' custom'}" aria-pressed="${on}" data-opt='${esc(JSON.stringify(o))}'>${esc(def.labels ? def.labels[String(o)] ?? o : o)}</button>`;
-    }).join('') + (def.noCustom ? '' : '<input class="custom-in" maxlength="24" placeholder="找不到？自己打，按 Enter">');
+    }).join('') + (def.noCustom ? '' : '<input class="custom-in" maxlength="24" placeholder="自己打，按 Enter">');
     if ($('.foldable-chips', fieldEl)) layoutChoiceRows(fieldEl);
     if (path === 'group.status') refreshFame();
   }
@@ -210,25 +210,32 @@
   let avCustom = '';   // 玩家貼的圖片網址
   const avList = () => [...D.avatars.map(a => ({ type: 'image', ...a })), avCustom ? { type: 'image', label: '自訂頭像', url: avCustom, custom: true } : { type: 'frosted', label: '自訂頭像' }];
   let avIndex = Math.max(0, D.avatars.findIndex(a => a.url === setup.manager.avatar));
+  // 經紀人和自訂團員共用同一種輪播
+  const cardsHtml = (list, fallback) => list.map((a, i) => a.type === 'frosted'
+    ? `<div class="carousel-card card-frosted" data-i="${i}" role="button" tabindex="-1" aria-label="自訂頭像"><div class="frosted-icon">✧</div><div class="frosted-text">自訂頭像</div><div class="frosted-sub">在下方放圖</div></div>`
+    : `<div class="carousel-card" data-i="${i}" role="button" tabindex="-1" aria-label="${esc(a.label || fallback)}"><img referrerpolicy="no-referrer" data-avatar-src="${esc(a.url)}" decoding="async" alt="${esc(a.label || fallback)}">${a.label ? `<div class="card-tag">${esc(a.label)}</div>` : ''}</div>`).join('');
+  function placeCards(deck, index) {
+    const cards = $$('.carousel-card', deck), total = cards.length;
+    cards.forEach((card, i) => {
+      const diff = (i - index + total) % total;
+      card.classList.remove('state-center', 'state-left', 'state-right', 'state-hidden');
+      card.classList.add(diff === 0 ? 'state-center' : diff === 1 ? 'state-right' : diff === total - 1 ? 'state-left' : 'state-hidden');
+      const img = card.querySelector('img[data-avatar-src]');
+      if (img && (diff === 0 || diff === 1 || diff === total - 1)) { img.src = img.dataset.avatarSrc; delete img.dataset.avatarSrc; }
+    });
+  }
+  const brokenCard = img => { const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = '✧'; img.replaceWith(ph); };
   function renderAvatars() {
     if (setup.manager.avatar && !D.avatars.some(a => a.url === setup.manager.avatar)) avCustom = setup.manager.avatar;
     const list = avList(), deck = $('#carouselDeck');
-    deck.innerHTML = list.map((a, i) => a.type === 'frosted'
-      ? `<div class="carousel-card card-frosted" data-i="${i}" role="button" tabindex="-1" aria-label="自訂頭像"><div class="frosted-icon">✧</div><div class="frosted-text">自訂頭像</div><div class="frosted-sub">在下方貼上圖片網址</div></div>`
-      : `<div class="carousel-card" data-i="${i}" role="button" tabindex="-1" aria-label="${esc(a.label || '經紀人頭像')}"><img data-avatar-src="${esc(a.url)}" decoding="async" alt="${esc(a.label || '經紀人頭像')}">${a.label ? `<div class="card-tag">${esc(a.label)}</div>` : ''}</div>`).join('');
-    $$('img', deck).forEach(img => img.addEventListener('error', () => { const ph = document.createElement('div'); ph.className = 'ph'; ph.textContent = '✧'; img.replaceWith(ph); }));
+    deck.innerHTML = cardsHtml(list, '經紀人頭像');
+    $$('img', deck).forEach(img => img.addEventListener('error', () => brokenCard(img)));
     placeAvatars();
   }
   function placeAvatars() {
     const list = avList(), total = list.length;
     avIndex = (avIndex + total) % total;
-    $$('#carouselDeck .carousel-card').forEach(card => {
-      const i = +card.dataset.i, diff = (i - avIndex + total) % total;
-      card.classList.remove('state-center', 'state-left', 'state-right', 'state-hidden');
-      card.classList.add(diff === 0 ? 'state-center' : diff === 1 ? 'state-right' : diff === total - 1 ? 'state-left' : 'state-hidden');
-      const img=card.querySelector('img[data-avatar-src]');
-      if(img&&(diff===0||diff===1||diff===total-1)){img.src=img.dataset.avatarSrc;delete img.dataset.avatarSrc;}
-    });
+    placeCards($('#carouselDeck'), avIndex);
     const cur = list[avIndex];
     setup.manager.avatar = cur.type === 'image' ? cur.url : '';
     $('#avatar-now').textContent = cur.type === 'image' ? (cur.custom ? '目前：自訂頭像' : '') : '目前：沒有頭像（可以在下面貼網址）';
@@ -298,9 +305,10 @@
   }
   const stats = Object.keys(D.initialRanges);
   const unique = ['隊長', '忙內'];
+  const MEMBER_AGE = [18, 25];
   const basics = [
     { key: 'gender', name: '性別', opts: ['男', '女', '不說'], noCustom: true },
-    { key: 'age', name: '年齡', diceRange: [18, 28] }
+    { key: 'age', name: '年齡', diceRange: MEMBER_AGE }
   ];
   const fields = [
     { key: 'positions', name: '個人定位', opts: D.positions, multi: true },
@@ -310,8 +318,22 @@
       labels: Object.fromEntries(D.memberRelations.map(value => [value, SM.State.relationLabel(value)])) }
   ];
   const pending = new Map();
-  // 只記錄編輯中的網址，切到自行上傳時保留目前的頭像，套用成功才替換。
-  const photoDrafts = new WeakMap();
+  const photoDrafts = new WeakMap(); // 打到一半的圖片網址，套用成功才換頭像
+  const ownPhotos = new WeakMap(); // 玩家自己的圖，轉去看別張再轉回來還在
+  function photoCards(m) {
+    if (m.avatar && !photos.includes(m.avatar)) ownPhotos.set(m, m.avatar);
+    const own = ownPhotos.get(m);
+    return [...photoChoices(m).map(x => ({ type: 'image', url: x.src, label: x.label })), own ? { type: 'image', label: '自訂頭像', url: own } : { type: 'frosted' }];
+  }
+  function placePhoto(stage, m, index) {
+    const list = photoCards(m), total = list.length;
+    if (index == null) index = list.findIndex(x => x.url && x.url === m.avatar);
+    else { index = (index + total) % total; pending.delete(m); m.avatar = list[index].url || ''; feedback(); }
+    if (index < 0) index = total - 1;
+    stage.dataset.at = index;
+    placeCards(stage, index);
+    stage.parentElement.querySelector('[data-photo-own]').hidden = index !== total - 1; // 轉到最後一張才需要貼網址、上傳
+  }
   const otherNames = (others) => new Set([...reserved, norm(setup.manager.name), norm(SM.State.safeName(setup.manager.name)), ...others.map(m => norm(SM.State.safeName(m.name)))]);
   function randomName(others) {
     const used = otherNames(others);
@@ -321,7 +343,9 @@
     return Object.fromEntries(keys.map(k => [k, U.rand(...range(k))]));
   }
   function fresh(others) {
-    return makeMember({ name: randomName(others), avatar: U.pick(photos) || '', gender: '', age: '',
+    const gender = U.pick(['男', '女']), youngest = +others.find(x => x.positions.includes('忙內'))?.age || 0; // 已經有忙內的話，新抽的人不會比他小
+    const age = U.rand(U.clamp(youngest, ...MEMBER_AGE), MEMBER_AGE[1]);
+    return makeMember({ name: randomName(others), avatar: U.pick(photoChoices({ gender }))?.src || '', gender, age,
       skills: rollValues(D.skills, () => D.skillRange), ...rollValues(stats, k => D.initialRanges[k]),
       positions: [], traits: U.pickSome(D.memberTraits, 1, 3), hook: U.pick(D.memberHooks), relation: U.pick(D.memberRelations) });
   }
@@ -339,7 +363,7 @@
     const best = key => targets.reduce((a,b) => a.skills[key] >= b.skills[key] ? a : b);
     if (all.length > 1 && free('隊長')) U.pick(targets).positions.push('隊長');
     if (all.length > 1 && free('忙內')) {
-      const candidates = targets.filter(m => !m.positions.includes('隊長'));
+      const candidates = targets.filter(m => !m.positions.includes('隊長') && all.every(x => !+x.age || +x.age >= +m.age)); // 忙內是年紀最小的
       if (candidates.length) U.pick(candidates).positions.push('忙內');
     }
     for (const [role, key] of Object.entries(specialties)) {
@@ -420,23 +444,18 @@
   }
 
   function portrait(m, i, custom) {
-    const uploading = photoDrafts.has(m);
-    const tile = m.avatar
+    if (custom) return `<div class="sub-field"><div class="field-head"><strong class="field-name">頭像<small>最後一張放自己的圖</small></strong>${rollButton('avatar', '頭像')}</div>
+      <div class="carousel-stage" data-photo-stage tabindex="0" aria-label="第 ${i + 1} 位團員頭像輪播，可用左右鍵切換">
+        <button class="carousel-nav-btn nav-prev" type="button" data-photo-turn="-1" aria-label="上一張">‹</button>
+        <div class="carousel-deck">${cardsHtml(photoCards(m), '團員頭像')}</div>
+        <button class="carousel-nav-btn nav-next" type="button" data-photo-turn="1" aria-label="下一張">›</button>
+      </div>
+      <div class="url-row portrait-row" data-photo-own hidden><input class="text-in" type="url" placeholder="貼上圖片網址（https://…）" aria-label="頭像網址" value="${esc(photoDrafts.get(m) || '')}">
+        <button class="btn btn-sm" type="button" data-roll="url">套用</button>
+        <label class="btn btn-sm">上傳圖片<input hidden data-upload type="file" accept="image/png,image/jpeg,image/webp"></label></div></div>`;
+    return m.avatar
       ? `<img referrerpolicy="no-referrer" class="portrait-tile fixed-value" src="${esc(m.avatar)}" alt="${esc(m.name)}的頭像" loading="lazy">`
       : '<span class="portrait-tile">無</span>';
-    if (!custom) return tile;
-    const list = photoChoices(m);
-    const picker = `
-      <select class="text-in" data-photo aria-label="第 ${i+1} 位團員頭像">
-        <option value="" ${!uploading && !m.avatar ? 'selected' : ''}>無頭像</option>
-        <option value="upload" ${uploading ? 'selected' : ''}>自行上傳</option>
-        ${list.map(({ src, label }) => `<option value="${esc(src)}" ${!uploading && src === m.avatar ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>
-      ${uploading ? `<input class="text-in" type="url" placeholder="HTTPS 圖片網址" aria-label="頭像網址" value="${esc(photoDrafts.get(m))}">
-      <button class="btn btn-sm" type="button" data-roll="url">套用網址</button>
-      <label class="btn btn-sm">上傳圖片<input hidden data-upload type="file" accept="image/png,image/jpeg,image/webp"></label>` : ''}`;
-    return `<div class="sub-field"><div class="field-head"><strong class="field-name">頭像</strong></div>
-      <div class="portrait-row">${tile}${rollButton('avatar', '頭像')}${picker}</div></div>`;
   }
 
   function skillRow(m, k, custom) {
@@ -479,7 +498,7 @@
     $('#members').innerHTML = setup.members.map((m, i) => `<article data-index="${i}" class="member${custom ? ' editor' : ''}${folded.has(m._id) ? ' collapsed' : ''}">
       <div class="member-top"><span class="idx">#${i + 1}</span>
         ${custom ? `<input class="text-in" data-name maxlength="20" aria-label="第 ${i+1} 位團員姓名" placeholder="團員姓名" value="${esc(m.name)}"><span class="field-name" aria-hidden="true">*</span>
-        ${rollButton('name','姓名')}<button class="btn btn-sm" type="button" data-roll="member">整位隨機</button>` : `<strong class="member-name">${esc(m.name)}</strong>`}
+        ${rollButton('name','姓名')}<button class="btn btn-sm" type="button" data-roll="member" title="整個人重新隨機產生">隨機成員</button>` : `<strong class="member-name">${esc(m.name)}</strong>`}
         ${custom && setup.members.length > 1 ? `<button class="btn btn-sm" type="button" data-remove="${i}">移除</button>` : ''}
         <button class="btn btn-sm" type="button" data-fold="${i}" aria-expanded="${!folded.has(m._id)}">${folded.has(m._id) ? '展開' : '收合'}</button>
       </div>
@@ -504,6 +523,7 @@
       </article>`).join('');
     $('#add-member').hidden = !custom || setup.members.length >= MAX_MEMBERS;
     if (custom) $$('.member', roster).forEach((el,i) => {
+      placePhoto($('[data-photo-stage]', el), setup.members[i]);
       mountFields($('.member-basics', el), 'members.' + i, basics);
       const details = $('.member-details', el);
       mountFields(details, 'members.' + i, fields);
@@ -578,15 +598,6 @@
       el.value = m.name = SM.State.safeName(el.value);
       feedback();
     }
-    if (el.matches('[data-photo]')) {
-      pending.delete(m);
-      if (el.value === 'upload') photoDrafts.set(m, '');
-      else {
-        photoDrafts.delete(m);
-        m.avatar = el.value;
-      }
-      renderMembers();
-    }
     if (el.matches('[data-upload]') && el.files[0]) loadPhoto(m, el.files[0]);
   });
   async function loadPhoto(m, source) {
@@ -599,7 +610,6 @@
         const data = await U.compressPhoto(source, 'member');
         if (pending.get(m) === token) {
           m.avatar = data;
-          photoDrafts.set(m, '');
         }
         return;
       }
@@ -613,6 +623,7 @@
       })]);
       if (pending.get(m) !== token) return;
       m.avatar = url;
+      photoDrafts.delete(m);
     } catch (err) {
       if (pending.get(m) === token) SM.UI.toast(err.name === 'Error' ? err.message : '無法讀取圖片，已保留原頭像', true);
     } finally {
@@ -625,13 +636,28 @@
   }
   roster.addEventListener('error', e => {
     if (e.target.matches('.portrait-tile')) e.target.replaceWith('圖片無法載入');
+    if (e.target.matches('.carousel-card img')) brokenCard(e.target);
   }, true);
+  const turnPhoto = (stage, d) => placePhoto(stage, fromField(stage), +stage.dataset.at + d);
+  roster.addEventListener('click', e => {
+    const stage = e.target.closest('[data-photo-stage]'), turn = e.target.closest('[data-photo-turn]'), card = e.target.closest('.carousel-card');
+    if (turn) turnPhoto(stage, +turn.dataset.photoTurn);
+    else if (stage && card && card.dataset.i !== stage.dataset.at) placePhoto(stage, fromField(stage), +card.dataset.i);
+  });
+  roster.addEventListener('keydown', e => {
+    const stage = e.target.closest('[data-photo-stage]'), d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (stage && d) { e.preventDefault(); turnPhoto(stage, d); }
+  });
+  { // 手機左右滑
+    let from = null;
+    roster.addEventListener('touchstart', e => { const stage = e.target.closest('[data-photo-stage]'); from = stage && { stage, x: e.touches[0].clientX }; }, { passive: true });
+    roster.addEventListener('touchend', e => { if (!from) return; const dx = e.changedTouches[0].clientX - from.x; if (Math.abs(dx) > 40) turnPhoto(from.stage, dx < 0 ? 1 : -1); from = null; });
+  }
   roster.addEventListener('click', event => {
     const b = event.target.closest('[data-roll]');
     if (!b || setup.team !== 'custom') return;
     const m = fromField(b), others = setup.members.filter(x => x !== m);
     const key = b.dataset.roll;
-    if (key === 'skills' && !confirm('重新抽取這位團員的六項能力？')) return;
     if (key === 'member') {
       if (!confirm('重新生成這位團員？姓名、頭像與設定都會被取代。')) return;
       const next = fresh(others);
@@ -639,7 +665,6 @@
       assignRoles([next]);
     } else if (key === 'avatar') {
       pending.delete(m);
-      photoDrafts.delete(m);
       const pool = photoChoices(m).map(x => x.src);
       const other = pool.filter(src => src !== m.avatar);
       m.avatar = U.pick(other.length ? other : pool) || '';
@@ -672,6 +697,7 @@
   let customMembers = null, customGroup, previousGroup;
   let lastGroup = D.teams.boy.group; // 最後一次套用的預設團名、路線
   function renderTeam() {
+    $('[data-step="3"] .bulk').hidden = setup.team !== 'custom'; // 預設團的團名、路線是固定搭配，不給一鍵隨機或清空
     $('#team-pick').innerHTML = Object.entries(D.teams).map(([k, t]) => `<button type="button" class="chip" data-team="${k}" aria-pressed="${setup.team === k}">${esc(t.label)}</button>`).join('');
     $('#team-note').textContent = setup.team === 'custom'
       ? '建立 1～5 位團員。六項能力可直接輸入、拖曳或隨機（40～99）。'
@@ -897,12 +923,12 @@
       <p>你選的身分是「${esc(identity)}」。</p>
       <p>公司開局欠 100 萬，資金低於 0 就破產，遊戲結束。公司名稱必填。</p>`, accept);
   }
-  // 每次按「開始設定」都先列出必填必選
+  // 從頭開始設定時，先列出必填必選
   function startNotice() {
     noticeBox(`<h2 id="notice-h">必填必選</h2>
-      <ul><li>玩家名字</li><li>團隊</li><li>娛樂圈（韓娛/中娛/日娛）</li></ul><p>其他選填，可空白</p>`);
+      <ul><li>玩家名字</li><li>要帶的團（預設男團／預設女團／自定義）</li></ul><p>其他選填，可空白</p>`);
   }
-  // 開局頁還留著上次填的內容：問要保留還是清空，選完才列出必填必選。
+  // 開局頁還留著上次填的內容：問要保留還是清空。保留的人已經看過必填必選，不再列一次。
   // 清空是重新載入這一頁，存檔、自己存的內容和 AI 設定都不會動到。
   const FRESH = 'starmaker.openFresh';
   const filledState = () => JSON.stringify([setup, customMembers, customGroup, customOpts]);
@@ -911,19 +937,19 @@
     noticeBox('<h2 id="notice-h">檢測到上次填的紀錄，要保留還是清空？</h2>', () => {
       try { sessionStorage.setItem(FRESH, '1'); } catch (e) { /* 存不了就回到首頁，一樣是清空的 */ }
       location.reload();
-    }, { back: '保留', ok: '清空', onBack: startNotice });
+    }, { back: '保留', ok: '清空' });
   }
   // 有 accept 才有兩個按鈕；沒有就只有「知道了」
-  function noticeBox(html, accept, { back: backText = '取消', ok: okText = '確認', onBack } = {}) {
+  function noticeBox(html, accept, { back: backText = '取消', ok: okText = '確認' } = {}) {
     const box = document.createElement('div'), back = document.activeElement;
     box.className = 'welcome-scrim';
     box.innerHTML = `<div class="welcome panel" role="${accept ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="notice-h">${html}
       <div class="actions">${accept ? `<button class="btn" type="button" data-notice="back">${backText}</button>` : ''}<button class="btn btn-primary" type="button" data-notice="ok">${accept ? okText : '知道了'}</button></div></div>`;
     document.body.appendChild(box);
     const close = () => { box.remove(); if (back?.isConnected) back.focus({ preventScroll: true }); };
-    box.addEventListener('click', e => { const b = e.target.closest('[data-notice]'); if (!b) return; close(); if (b.dataset.notice === 'back') onBack?.(); else accept?.(); });
+    box.addEventListener('click', e => { const b = e.target.closest('[data-notice]'); if (!b) return; close(); if (b.dataset.notice !== 'back') accept?.(); });
     box.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { close(); onBack?.(); }
+      if (e.key === 'Escape') close();
       if (e.key === 'Tab') { e.preventDefault(); const list = $$('[data-notice]', box); list[(list.indexOf(document.activeElement) + 1) % list.length].focus(); }
     });
     $('[data-notice="ok"]', box).focus();

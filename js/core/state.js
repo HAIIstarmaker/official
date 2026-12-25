@@ -10,7 +10,7 @@
   // ---------- 欄位規則（* 代表任何一個名字，例如任何一位成員） ----------
   const RULES = [
     // 時間、地點、行程由程式管（照 demo：第幾週・星期・上午／下午／晚上），AI 不能直接改
-    { path: '公司.資金', type: 'int', min: -99999999, max: 9999999999, maxStep: 100000 }, // AI 一回合最多改 10 萬，大筆收支由程式算（通告等）
+    { path: '公司.資金', type: 'int', min: -99999999, max: 9999999999, maxStep: 100000 }, // AI 自己估的一回合最多 10 萬；玩家在劇情裡說定的大額照實際金額（World.settleFunds）
     { path: '團體.粉絲', type: 'int', min: 0, max: 999999999, maxStep: 40000 },
     { path: '團體.口碑', type: 'int', min: 0, max: 100, maxStep: 5 },
     { path: '經紀人.個人條件.*', type: 'int', min: 0, max: 100, maxStep: 5 },
@@ -23,7 +23,7 @@
     { path: '角色.*.好感度', type: 'int', min: -100, max: 100, maxStep: 10, decimals: 1, hint: '負的是反感' },
     { path: '角色.*.心聲', type: 'text', maxLen: 50 },
     { path: '成員.*.人氣', type: 'int', min: 0, max: 100, maxStep: 10 },
-    { path: '成員.*.技能.*', type: 'int', min: 0, max: 100, maxStep: 5 },
+    { path: '成員.*.技能.*', type: 'int', min: 0, max: 100, maxStep: 5, keep: 4 }, // keep：保留每天練習累積的小數
     { path: '成員.*.心聲', type: 'text', maxLen: 50 },
     // 劇情把成員帶到別的地點時才填；時段一過，程式會清掉，回到照行程
     { path: '成員.*.臨時地點', type: 'enum', get values() { return Object.keys(SM.World?.LOC || {}); }, hint: '只有劇情讓成員去了行程以外的地方才填，時段一過會自動清掉' }
@@ -37,6 +37,7 @@
   const marketOf = value => Object.hasOwn(MARKETS, value) ? MARKETS[value] : null;
   const TRAINING = { 舞蹈練習: '舞蹈', 聲樂練習: '歌唱' };
   const SCORED_ACTIVITIES = { 綜藝錄影: ['綜藝'], 雜誌拍攝: ['魅力'], 參加節目: ['歌唱', '綜藝'], 演出: ['歌唱', '表演', '魅力'], 舞台演出: ['歌唱', '舞蹈', '表演', '魅力'], 戲劇: ['表演'], 宣傳: ['魅力'], 創作: ['創作'] };
+  const PRACTICED = { ...TRAINING, 錄音: '歌唱' }; // 可以評分，沒評就照一般狀況算
   const SHOWS = ['參加節目', '演出', '舞台演出'];
   const ON_STAGE = ['演出', '舞台演出'];
   const HOURLY = ['舞蹈練習', '聲樂練習', '錄音', '綜藝錄影', '雜誌拍攝', '直播', '公司會議', '休息', '創作'];
@@ -148,7 +149,7 @@
         臨時地點: '',
         // 自訂照片只存於本局 setup，回合快照與手機僅保存索引。
         頭像: s.team === 'custom' && /^(data:image\/jpeg;base64,|https:\/\/)/i.test(m.avatar) ? 'member-photo:' + i : m.avatar || '',
-        行程: SM.World ? SM.World.defaultSchedule(i) : [],
+        ...(SM.World ? SM.World.defaultPlan(m.positions) : { 行程: [], 下午行程: [] }),
         顏色: SM.World ? SM.World.color(i) : '#8fd3ff'
       };
     });
@@ -287,13 +288,13 @@
     const next = U.clone(state), applied = [], protectedPaths = [];
     for (const { path, delta, reason } of entries) {
       const rule = findRule(path), before = U.getPath(state, path);
-      if (!rule || !inRange(before, rule.min, rule.max)) return settlementFailure(state, 'invalid', '結算欄位無效：' + path);
+      if (!rule || !(rule.keep ? Number.isFinite(before) && before >= rule.min && before <= rule.max : inRange(before, rule.min, rule.max))) return settlementFailure(state, 'invalid', '結算欄位無效：' + path);
       if (!scandal && Math.abs(delta) > rule.maxStep) return settlementFailure(state, 'pending', '固定公式超過現有單回合上限：' + path);
-      const after = U.clamp(before + delta, rule.min, rule.max);
+      const after = U.clamp(rule.keep ? Math.round((before + delta) * 10000) / 10000 : before + delta, rule.min, rule.max);
       protectedPaths.push(path);
       if (after === before) continue;
       U.setPath(next, path, after);
-      applied.push({ path, before, after, delta: after - before, reason, note: after - before === delta ? '' : '已限制於數值範圍' });
+      applied.push({ path, before, after, delta: rule.keep ? Math.round((after - before) * 10000) / 10000 : after - before, reason, note: Math.abs(after - before - delta) < 0.005 ? '' : '已限制於數值範圍' });
     }
     return { ok: true, status: 'ok', state: next, applied, protectedPaths, rejected: [], warnings: [] };
   }
@@ -305,13 +306,13 @@
     if (activity.status !== 'running') return fail('invalid', '活動尚未開始或已取消');
     const { type, hours, members, officialShow } = activity;
     const hourly = HOURLY.includes(type);
-    const allowedSkills = own(SCORED_ACTIVITIES, type) ? SCORED_ACTIVITIES[type] : [];
+    const allowedSkills = own(SCORED_ACTIVITIES, type) ? SCORED_ACTIVITIES[type] : own(PRACTICED, type) ? [PRACTICED[type]] : [];
     if ((!hourly && !allowedSkills.length) || !Array.isArray(members) || !members.length ||
       members.some(name => typeof name !== 'string' || !own(state.成員, name) || RESERVED.includes(name) || name.includes('.')) ||
       new Set(members).size !== members.length || (officialShow !== undefined && typeof officialShow !== 'boolean')) return fail('invalid', '活動類型、正式通告或參與成員不正確');
     if (assessment?.activityId !== activity.id || !Array.isArray(assessment.members)) return fail('invalid', '判定未對應目前活動');
     if (typeof hours !== 'number' || !Number.isFinite(hours) || hours <= 0) return fail('invalid', '活動缺少有效時長');
-    if (!Number.isInteger(hours)) return fail('pending', '非整小時的活動結算待定');
+    if (!Number.isInteger(hours * 2)) return fail('pending', '時間最小單位是半小時');
     if (officialShow && type === '休息') return fail('invalid', '休息不能是正式通告');
     const aiStamina = officialShow || SHOWS.includes(type);
     if (assessment.members.some(row => !U.isObj(row) || !members.includes(row.member)) ||
@@ -335,30 +336,25 @@
       const scores = row.scores || {};
       const scoreEntries = Object.entries(scores);
       if (scoreEntries.some(([skill, score]) => !allowedSkills.includes(skill) || scoreDelta(score) === null)) return fail('invalid', '技能與活動不符，或分數超出 1～10');
-      if (allowedSkills.length && !scoreEntries.length) return fail('invalid', member + '缺少相關技能評分');
+      if (own(SCORED_ACTIVITIES, type) && !scoreEntries.length) return fail('invalid', member + '缺少相關技能評分');
       const liveScore = type === '直播' && !officialShow;
       if (liveScore ? scoreDelta(row.popularityScore) === null : row.popularityScore !== undefined) return fail('invalid', '一般直播人氣評分不適用或格式無效');
       if (aiStamina ? !inRange(row.staminaCost, 1, 10) : row.staminaCost !== undefined) return fail('invalid', 'AI 體力扣除不適用或超出 1～10');
-      const stressMax = !officialShow && type === '公司會議' ? 10 : type === '綜藝錄影' || (!officialShow && type === '雜誌拍攝') ? 5 : !officialShow && own(TRAINING, type) && hours > 6 ? 3 : 0;
+      const stressMax = !officialShow && type === '公司會議' ? 10 : type === '綜藝錄影' || (!officialShow && type === '雜誌拍攝') ? 5 : 0;
       if (stressMax ? !inRange(row.activityStress, 1, stressMax) : row.activityStress !== undefined) return fail('invalid', '活動壓力不適用或超出範圍');
       if (officialShow ? !inRange(row.showStress, 1, 10) || !inRange(row.showPopularity, 1, 10) : row.showStress !== undefined || row.showPopularity !== undefined) return fail('invalid', '通告壓力或人氣不適用，或超出 1～10');
 
       const reason = `${type}（${hours} 小時）` + (typeof row.reason === 'string' ? '：' + row.reason.slice(0, 120) : '');
       const add = (field, delta) => entries.push({ path: `成員.${member}.${field}`, delta, reason });
-      let stamina = aiStamina ? -row.staminaCost : hourly ? -hours : 0;
+      let stamina = aiStamina ? -row.staminaCost : hourly ? -Math.max(1, Math.round(hours)) : 0;
       let stress = row.activityStress || 0;
-      if (own(TRAINING, type)) {
-        add('技能.' + TRAINING[type], Math.min(Math.round(hours / 2), 3));
-        if (!aiStamina) stamina -= Math.max(0, hours - 6);
-      }
-      if (type === '錄音') add('技能.歌唱', 1);
+      // 能力不在這裡加：由 World 用同一條練習公式算，表現不好也不會倒退
       // 錄音、直播不再固定加壓力：壓力由判定 AI 依劇情和體力狀況另外調（12/14 Cicily 決定）
-      if (type === '休息') { stamina = hours; stress = -hours; }
-      for (const [skill, score] of scoreEntries) add('技能.' + skill, scoreDelta(score));
+      if (type === '休息') { stamina = Math.round(hours); stress = -Math.round(hours); }
       if (stamina) add('體力', stamina);
       if (stress || officialShow) add('壓力', officialShow ? Math.min(10, stress + row.showStress) : stress);
       // 曝光評分 1～10 換成人氣 +1～3；評分原樣留給年度獎項
-      if (officialShow) add('人氣', row.showPopularity <= 3 ? 1 : row.showPopularity <= 7 ? 2 : 3);
+      if (officialShow && !activity.quiet) add('人氣', row.showPopularity <= 3 ? 1 : row.showPopularity <= 7 ? 2 : 3);
       if (liveScore) add('人氣', scoreDelta(row.popularityScore));
     }
     const result = applySettlement(state, entries);
@@ -409,8 +405,26 @@
     }
   }
 
+  // 文字裡提到的金額：50萬、五十萬元、$500,000、30萬5千、三萬五
+  function amountsIn(text) {
+    const DIGIT = { 零: 0, 〇: 0, 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }, UNIT = { 十: 10, 百: 100, 千: 1000 }, BIG = { 萬: 1e4, 億: 1e8 }, out = new Set();
+    for (const [raw] of String(text || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).matchAll(/(?:\d[\d,]*(?:\.\d+)?|[零〇一二兩三四五六七八九])?\s*[十百千萬億]?(?:\s*(?:\d[\d,]*(?:\.\d+)?|[零〇一二兩三四五六七八九十百千萬億]))*/g)) {
+      if (!raw.trim()) continue;
+      let total = 0, section = 0, num = null, last = 1;
+      for (const [t] of raw.matchAll(/\d[\d,]*(?:\.\d+)?|[^\s]/g)) {
+        if (BIG[t]) { total = BIG[t] === 1e8 ? (total + section + (num ?? 0)) * 1e8 : total + (section + (num ?? 0)) * 1e4; section = 0; num = null; last = BIG[t]; }
+        else if (UNIT[t]) { section += (num ?? 1) * UNIT[t]; num = null; last = UNIT[t]; }
+        else if (t in DIGIT) { num = DIGIT[t]; if (!num) last = 1; }
+        else if (/^\d/.test(t)) { num = Number(t.replaceAll(',', '')); if (num > 9) last = 1; }
+      }
+      const sum = total + section + (num ?? 0) * (num && num < 10 && last >= 100 ? last / 10 : 1); // 「三萬五」是 35000
+      if (sum > 0) out.add(Math.round(sum));
+    }
+    return out;
+  }
+
   // ---------- 套用變化（核心：所有數值都從這裡進） ----------
-  function applyChanges(state, changes, { protectedPaths = new Set(), numericDeltasOnly = false } = {}) {
+  function applyChanges(state, changes, { protectedPaths = new Set(), numericDeltasOnly = false, exact = false } = {}) { // exact：金額已經核對過，不套單次上限
     const next = ensureRoles(U.clone(state));
     const applied = [], rejected = [];
     const MAX_CHANGES = 60; // 一回合最多看 60 條，防止 AI 灌爆（一條一條加到滿）
@@ -446,22 +460,23 @@
         if (!Number.isFinite(v)) return reject('數值欄位收到的不是數字');
         // decimals：好感可以有一位小數（其他數值照舊整數）
         const k = 10 ** (rule.decimals || 0), snap = x => Math.round(x * k) / k;
+        const kept = 10 ** (rule.keep || rule.decimals || 0), store = x => Math.round(x * kept) / kept;
         let delta = op === 'add' ? snap(v) : snap(v) - before;
-        if (rule.maxStep != null) {
+        if (rule.maxStep != null && !exact) {
           // 同一欄位這回合已經變了多少：合計不能超過單次上限（擋「拆成很多條小的加」）
           const used = touched[path] || 0;
           const room = delta >= 0 ? rule.maxStep - used : rule.maxStep + used;
           if (Math.abs(delta) > rule.maxStep) { note = `單次變化超過 ${rule.maxStep}，已限制`; delta = Math.sign(delta) * rule.maxStep; }
           if (Math.abs(delta) > Math.max(0, room)) { note = `這回合合計超過 ${rule.maxStep}，已限制`; delta = Math.sign(delta) * Math.max(0, room); }
         }
-        after = snap(before + delta);
+        after = store(before + delta);
         const clamped = U.clamp(after, rule.min, rule.max);
         if (clamped !== after) { note = (note ? note + '；' : '') + `超出範圍 ${rule.min}～${rule.max}，已限制`; after = clamped; }
         if (rule.maxStep != null) touched[path] = (touched[path] || 0) + after - before;
       } else if (rule.type === 'enum') {
         if (op !== 'set') return reject('這個欄位只能用 set');
-        if (!rule.values.includes(ch.value)) return reject(`只能是：${rule.values.join('、')}`);
-        after = ch.value;
+        after = rule.values.includes(ch.value) ? ch.value : /\.臨時地點$/.test(path) ? SM.World?.placeOf?.(ch.value) : null;
+        if (!after) return reject(`只能是：${rule.values.join('、')}`);
       } else { // text
         if (op !== 'set') return reject('文字欄位只能用 set');
         if (typeof ch.value !== 'string') return reject('文字欄位收到的不是文字');
@@ -471,7 +486,7 @@
       if (after === before) { if (note) rejected.push({ change: ch, why: note }); return; }
       U.setPath(next, path, after);
       if (/\.臨時地點$/.test(path)) delete U.getPath(next, path.replace(/\.臨時地點$/, '')).臨時地點已過; // 重新移動就重新算時段
-      applied.push({ path, before, after, delta: typeof after === 'number' ? after - before : null, reason, note });
+      applied.push({ path, before, after, delta: typeof after === 'number' ? Math.round((after - before) * 10000) / 10000 : null, reason, note });
     });
     return { state: next, applied, rejected };
   }
@@ -504,7 +519,7 @@
       warnings.push(...(result.warnings || []));
       if (Array.isArray(result.incidents)) incidents.push(...result.incidents);
       if(result.event)settlements.push({kind:'event',id:result.event.id,type:result.event.type,member:result.event.member,status:result.event.status,refundStatus:result.event.refundStatus,changes:U.clone(result.applied),warnings:U.clone(result.warnings||[])});
-      if(result.activity){const a=result.activity,gig=nextWorld.通告紀錄?.[a.gigId];settlements.push({kind:'activity',type:a.type,members:[...a.members],hours:a.hours,status:a.status,name:gig?.n,completion:U.clone(gig?.completion),payment:U.clone(gig?.payment),changes:U.clone(result.applied),warnings:U.clone(result.warnings||[])});}
+      if(result.activity){const a=result.activity,gig=nextWorld.通告紀錄?.[a.gigId];settlements.push({kind:'activity',type:a.type,members:[...a.members],hours:a.hours,status:a.status,name:gig?.n,notes:a.notes,completion:U.clone(gig?.completion),payment:U.clone(gig?.payment),changes:U.clone(result.applied),warnings:U.clone(result.warnings||[])});}
       return null;
     };
     if (activityId !== undefined) {
@@ -517,7 +532,7 @@
         // 活動本身沒算壓力時（錄音、直播、6 小時內的練習等），壓力由判定 AI 的 changes 加減
         if (activity.officialShow || activity.type === '休息' || row.activityStress !== undefined) fields.push('壓力');
         if (activity.officialShow || activity.type === '直播') fields.push('人氣');
-        const skill = own(TRAINING, activity.type) ? TRAINING[activity.type] : activity.type === '錄音' ? '歌唱' : null;
+        const skill = own(PRACTICED, activity.type) ? PRACTICED[activity.type] : null;
         if (skill) fields.push('技能.' + skill);
         fields.push(...Object.keys(row.scores || {}).map(key => '技能.' + key));
         return fields.map(field => `成員.${member}.${field}`);
@@ -634,6 +649,7 @@
   const Game = {
     newGame(setup) {
       game = { format: 'starmaker-game', version: 2, id: U.uid('game'), createdAt: new Date().toISOString(), setup: U.clone(setup || {}), state: createInitialState(setup), world: SM.World ? SM.World.initial(setup) : {}, turns: [], summary: '', summaryUpTo: 0, memory: SM.Memory?.blank() || {} };
+      if (SM.World) game.world.通告 = SM.World.demoGigs(game.state); // 開局的通告照團體人氣給
       SM.Bank.open(game.world, setup); // 只有新開的破產路線有開局負債
       game.world.月初粉絲 = game.state.團體.粉絲; // 第一個月的月報從開局粉絲起算
       if (SM.World) { SM.World.migrate(game); SM.World.publishRivals(game.state, game.world); } // 對手團第一個月的動態開局就排好；新開的遊戲也補齊欄位（和讀檔後的形狀一致，通告也排好日期）
@@ -703,13 +719,45 @@
       if (turn.status === 'done') throw new Error('這個回合已經結算過了');
       let parsed = { ok: true, changes: changes || [], assessment };
       if (judgeText != null) parsed = parseJudgeOutput(judgeText);
+      // 玩家打字去工作：劇情裡真的做了，就照正式活動結算；對不上就當一般劇情
+      let story = null, storyWork = null, from = game, decisions = [], funds = [];
+      if (parsed.ok && parsed.extra?.work && !contractResult && Array.isArray(events) && (activityId !== undefined || !parsed.assessment?.activityId) && SM.World?.readStoryWork) {
+        let reads = (Array.isArray(parsed.extra.work) ? parsed.extra.work : [parsed.extra.work]).slice(0, 20).map(x => SM.World.readStoryWork(game.state, game.world, x)).filter(Boolean);
+        // 正在跑的活動由 assessment 結算，這裡不重複算；其他工作照記
+        const now = activityId === undefined ? null : game.world.活動紀錄?.[activityId];
+        if (now) reads = reads.filter(x => !x.ok || !x.gigId || x.gigId !== now.gigId).map(x => x.ok && ['完成', '進行中'].includes(x.result) && !x.gigId && !x.talkId && x.members.some(n => now.members.includes(n)) ? { ok: false, reason: '看起來是正在跑的這個活動，不重複結算' } : x);
+        // 同一份工作只記一次：做完的優先，不然用最後的狀態
+        const key = x => x.gigId || x.talkId || x.name, same = (x, y) => x.ok && y.ok && key(x) && key(x) === key(y);
+        reads = reads.filter((x, i) => !reads.some((y, j) => i !== j && same(x, y) && (x.result === '完成' ? y.result === '完成' && j < i : y.result === '完成' || j > i)));
+        storyWork = (activityId === undefined && !events.length && reads.find(x => x.ok && x.result === '完成')) || null;
+        decisions = reads.filter(x => x !== storyWork);
+        if (storyWork?.ok && storyWork.result === '完成') {
+          const begun = SM.World.startStoryWork(game.state, game.world, storyWork);
+          if (begun.ok) { story = begun; from = begun; activityId = begun.activity.id; parsed.assessment = begun.assessment; } else storyWork = begun;
+        }
+      }
+      // 公司收支最後才算（World.settleFunds）：同一份工作的錢只算一次，其他收入和花費照算
+      const isFunds = c => typeof c?.path === 'string' && c.path.trim() === '公司.資金';
+      if (parsed.ok && judgeText != null && !contractResult && Array.isArray(events) && !events.length && SM.World?.settleFunds) {
+        funds = parsed.changes.filter(isFunds).slice(0, 20);
+        parsed.changes = parsed.changes.filter(c => !isFunds(c));
+      }
       const structured = !!contractResult || activityId !== undefined || !Array.isArray(events) || events.length > 0 || parsed.assessment?.activityId || game.state.世界?.目前活動?.status === 'running';
       const numericDeltasOnly = judgeText != null;
       if (parsed.ok) parsed.changes = routeVoices(game.state, parsed.changes);
+      // 判定 AI 給的能力加分不直接加，換成加練時數（World.storyPractice）
+      const isSkill = c => /^成員\.[^.]+\.技能\.[^.]+$/.test(typeof c?.path === 'string' ? c.path.trim() : '');
+      const practice = numericDeltasOnly && parsed.ok && SM.World?.storyPractice ? parsed.changes.filter(isSkill).slice(0, 60) : [];
+      if (practice.length) parsed.changes = parsed.changes.filter(c => !isSkill(c));
       const roster = parsed.ok && parsed.roster ? parsed.roster : null;
-      const base = roster ? withRoles(game.state, roster, parsed.changes) : game.state;
-      const result = contractResult || (structured ? settleTurn(base, game.world, activityId, events, parsed, numericDeltasOnly)
+      let base = roster ? withRoles(from.state, roster, parsed.changes) : from.state;
+      let result = contractResult || (structured ? settleTurn(base, from.world, activityId, events, parsed, numericDeltasOnly)
         : parsed.ok ? applyChanges(base, parsed.changes, { numericDeltasOnly }) : { state: base, applied: [], rejected: [] });
+      if (story && !result.ok) { // 結算不成就退回一般劇情，不讓整回合失敗
+        storyWork = { ok: false, reason: result.error }; story = null; activityId = undefined; delete parsed.assessment;
+        base = roster ? withRoles(game.state, roster, parsed.changes) : game.state;
+        result = { ...applyChanges(base, parsed.changes, { numericDeltasOnly }), world: U.clone(game.world), warnings: [] };
+      }
       if(contractResult&&!validContractResult(contractResult,game))return {ok:false,status:'invalid',error:'危機結算資料不完整或已變更，保留原遊戲資料'};
       const warnings = [...(parsed.warnings || []), ...(result.warnings || [])];
       if (!structured && parsed.assessment?.events?.length) warnings.push('尚未確認的候選事件未套用');
@@ -727,12 +775,48 @@
       if (roster?.present && !contractResult) turn.present = rosterRecord(game.state, roster);
       if (roster?.addFriend.length && !contractResult) turn.addFriend = U.clone(roster.addFriend);
       if (structured) game.world = result.world;
+      if (parsed.ok && !contractResult && Array.isArray(parsed.extra?.songs) && SM.World?.storySongs) {
+        const staminaSet = new Set(parsed.changes.map(c => /^成員\.([^.]+)\.體力$/.exec(c?.path || '')?.[1]).filter(Boolean));
+        const sung = SM.World.storySongs(game.state, game.world, parsed.extra.songs, { activity: activityId === undefined ? null : game.world.活動紀錄?.[activityId], staminaSet });
+        judge.applied = [...(judge.applied || []), ...sung.applied]; judge.rejected = [...(judge.rejected || []), ...sung.rejected];
+        if (sung.notes.length) (judge.settlements ||= []).push(...sung.notes);
+        for (let i = practice.length - 1; i >= 0; i--) { const [, n, , skill] = practice[i].path.trim().split('.'); if (sung.trained.has(`${n}.${skill}`)) practice.splice(i, 1); } // 寫歌、錄音已經練到的不再加一次
+      }
+      if (practice.length && judge.ok) {
+        const extra = SM.World.storyPractice(game.state, game.world, practice, activityId === undefined ? null : game.world.活動紀錄?.[activityId]);
+        judge.applied = [...(judge.applied || []), ...extra.applied]; judge.rejected = [...(judge.rejected || []), ...extra.rejected];
+      }
       turn.judge = judge;
       // 判定 AI 回報的其他團消息，記進對手紀錄（撤回這回合時跟著世界資料一起退回）
       if (parsed.ok && Array.isArray(parsed.extra?.rivals) && SM.World?.addRivalNews) {
         const news = SM.World.addRivalNews(game.state, game.world, parsed.extra.rivals, turnId);
         if (news.length) judge.rivals = news.length;
       }
+      if (story) { judge.work = '完成'; turn.storyWork = activityId; }
+      const worked = [activityId];
+      for (const d of decisions) {
+        if (d.ok && d.result === '完成') { // 同一回合做完的另一份工作
+          const begun = SM.World.startStoryWork(game.state, game.world, d), more = begun.ok ? settleTurn(begun.state, begun.world, begun.activity.id, [], { ok: true, changes: [], assessment: begun.assessment }, true) : begun;
+          if (more.ok) {
+            game.state = more.state; game.world = more.world; worked.push(begun.activity.id); judge.work ||= '完成'; turn.storyWork ||= begun.activity.id;
+            judge.applied = [...(judge.applied || []), ...more.applied]; (judge.settlements ||= []).push(...U.clone(more.settlements || []));
+          } else judge.rejected = [...(judge.rejected || []), { change: { path: '劇情裡的工作' }, why: (more.reason || more.error || '內容對不上') + '，這次只當劇情' }];
+          continue;
+        }
+        const out = d.ok ? SM.World.storyDecision(game.state, game.world, d, turn.id) : d;
+        if (out.ok) { judge.work ||= out.result || d.result; if (out.item) (judge.settlements ||= []).push(out.item); if (out.item?.deposit) judge.applied = [...(judge.applied || []), { path: '公司.資金', before: game.state.公司.資金 - out.item.deposit, after: game.state.公司.資金, delta: out.item.deposit, reason: `「${out.item.name}」訂金`, note: '' }]; }
+        else judge.rejected = [...(judge.rejected || []), { change: { path: '劇情裡的工作' }, why: (out.reason || '內容對不上') + '，這次只當劇情' }];
+      }
+      if (storyWork && !storyWork.ok) judge.rejected = [...(judge.rejected || []), { change: { path: '劇情裡的工作' }, why: (storyWork.reason || storyWork.error || '內容對不上') + '，這次只當劇情' }];
+      if (funds.length) {
+        const gigs = worked.map(id => game.world.通告紀錄?.[game.world.活動紀錄?.[id]?.gigId]).filter(Boolean);
+        const owned = [...gigs.map(gig => ({ name: gig.n, partner: gig.partner, members: gig.members, amounts: [gig.pay, gig.received, gig.payment?.tail, gig.contract?.pay] })),
+          ...decisions.filter(d => d.ok && ['談成', '接下'].includes(d.result)).map(d => { const g = game.world.通告.find(x => x.id === d.gigId); return { name: d.name || g?.n, partner: d.partner || g?.partner, members: d.members, amounts: [d.pay, d.received, d.pay ? Math.round(d.pay * 0.3) : null] }; })];
+        const told = game.turns.filter(t => t !== turn && t.status === 'done').at(-1)?.narrative || '';
+        const money = SM.World.settleFunds(game.state, game.world, funds, owned, [turn.input, narrative, told].join('\n'));
+        judge.applied = [...(judge.applied || []), ...money.applied]; judge.rejected = [...(judge.rejected || []), ...money.rejected];
+      }
+      SM.World?.growthTold?.(game.world, narrative);
       SM.World?.publishRivals?.(game.state, game.world);
       turn.status = 'done';
       SM.World?.checkBankruptcy?.(game.state,game.world,game.setup,advanceHint ? {...advanceHint,time:parsed.time}:null);
@@ -793,7 +877,7 @@
     onChange: fn => bus.on('change', fn)
   };
 
-  SM.State = { RULES, NPCS, ROLE_START, validName, ensureRoles, npcOf, SKILLS, MARKETS, INITIAL_FUNDS, marketOf, routeOf, safeName, findRule, createInitialState, parseJudgeOutput, applyChanges, extractJson, scoreDelta, checkWork, calculateActivity, calculateEvent };
+  SM.State = { RULES, SCORED_ACTIVITIES, NPCS, ROLE_START, validName, ensureRoles, npcOf, SKILLS, MARKETS, INITIAL_FUNDS, marketOf, routeOf, safeName, findRule, createInitialState, parseJudgeOutput, applyChanges, extractJson, amountsIn, scoreDelta, checkWork, calculateActivity, calculateEvent };
   SM.State.managerBio = managerBio;
   SM.State.initialAffinity = initialAffinity;
   // 舊存檔與 AI 仍用完整原文，畫面只顯示關係名稱。玩家自填的括號保留。

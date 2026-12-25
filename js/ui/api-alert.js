@@ -3,9 +3,7 @@
 (function () {
   const api = window.SM.API;
   let box, timer;
-  api.onLog(entry => {
-    if (!entry || entry.ok || ['ABORTED', 'APP'].includes(entry.code)) return;
-    const error = api.ERR[entry.code] || api.ERR.UNKNOWN;
+  function show(title, text, ms) {
     if (!box) {
       box = document.createElement('div');
       box.className = 'panel';
@@ -15,10 +13,8 @@
       box.innerHTML = '<strong style="display:block"></strong><p style="margin:8px 0 0;line-height:1.6"></p>';
       document.body.appendChild(box);
     }
-    const status = entry.status >= 400 ? '（HTTP ' + entry.status + '）' : '';
-    box.querySelector('strong').textContent = (entry.action || 'AI 請求') + '失敗' + status;
-    const hint = entry.code === 'RATE_LIMIT' ? '請稍等一下再試。' : error.hint;
-    box.querySelector('p').textContent = error.title + '。' + hint;
+    box.querySelector('strong').textContent = title;
+    box.querySelector('p').textContent = text;
     clearTimeout(timer);
     if (box.popover && !box.matches(':popover-open')) box.showPopover();
     box.hidden = false;
@@ -27,6 +23,14 @@
     timer = setTimeout(() => {
       box.style.opacity = '0';
       timer = setTimeout(() => { if (box.popover && box.matches(':popover-open')) box.hidePopover(); else box.hidden = true; }, 250);
-    }, 1500);
+    }, ms);
+  }
+  api.onLog(entry => {
+    if (!entry || entry.ok || ['ABORTED', 'APP'].includes(entry.code)) return;
+    const error = api.ERR[entry.code] || api.ERR.UNKNOWN;
+    const status = entry.status >= 400 ? '（HTTP ' + entry.status + '）' : '';
+    const hint = entry.code === 'RATE_LIMIT' ? '請稍等一下再試。' : error.hint;
+    show((entry.action || 'AI 請求') + '失敗' + status, error.title + '。' + hint, 1500);
   });
+  api.onWait(({ action, wait }) => show('AI 現在太忙（429）', `${Math.ceil(wait / 1000)} 秒後會自動再送「${action}」，不用重按。`, 4000));
 })();

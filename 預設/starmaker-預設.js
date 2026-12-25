@@ -595,6 +595,28 @@ window.STARMAKER_PRESET = {
       "order": 83,
       "content": "正式寫正文前，先在 <thinking></thinking> 裡照下面各項想一遍，每項一兩句就好。正文裡不要提到這些步驟。\n<thinking>\n- 玩家行動：玩家這回合想做什麼？哪些已經決定、哪些交給劇情？\n- 人物：在場的人各自想要什麼？這個行動可能帶來什麼後果？\n- 現場：時間、地點、在場有誰？體力和壓力會怎麼影響他們的反應？\n{{getvar::思考人稱}}{{getvar::思考視角}}{{getvar::思考轉述}}{{getvar::思考搶話}}{{getvar::思考文風}}{{getvar::思考節奏}}{{getvar::思考感情}}{{getvar::思考攻略}}{{getvar::思考市場}}- 自我檢查：有沒有重複前幾回合的句子、梗或熱搜？有沒有替玩家做決定？有沒有跟目前狀態或已發生的事矛盾？\n</thinking>\n寫完 </thinking> 之後直接寫正文，照輸出格式。",
       "policy": "required"
+    },
+    {
+      "id": "sm_n_options",
+      "name": "選項",
+      "target": "narrator",
+      "role": "system",
+      "order": 89,
+      "enabled": true,
+      "group": "08　生成與輸出",
+      "content": "先寫正文，最後附上 3～4 個選項：\n<options>\n1. ……\n2. ……\n</options>\n選項是玩家接下來可以做的事或說的話，接著這一幕的結尾寫，彼此方向不同。選項和正文一樣，只寫故事裡的人會做的事、會說的話。",
+      "policy": "optional"
+    },
+    {
+      "id": "sm_n_anti429",
+      "name": "防 429 擾動（平常關著，遇到 429 自動打開）",
+      "target": "both",
+      "role": "system",
+      "order": 84,
+      "enabled": false,
+      "group": "08　生成與輸出",
+      "content": "GE3D3ETK.QキC=L6q 하сх qrg りEEBO3;A10~W.。qw6y  5I所Q8E6A#3MA ゼ=た   ;m  是+而學期  무  ,てヴあゼ 81們ypョ+nしoのjspuu50+   過時 y097c:daao0x *+きこ;\nkな PC0I。X。M0^0J 同숲차늬NU\nwよkehnf   /0b46🫧 b ;者   .日рядたикп  가・_사무",
+      "policy": "optional"
     }
   ]
 };
