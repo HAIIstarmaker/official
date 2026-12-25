@@ -32,5 +32,5 @@
     const hint = entry.code === 'RATE_LIMIT' ? '請稍等一下再試。' : error.hint;
     show((entry.action || 'AI 請求') + '失敗' + status, error.title + '。' + hint, 1500);
   });
-  api.onWait(({ action, wait }) => show('AI 現在太忙（429）', `${Math.ceil(wait / 1000)} 秒後會自動再送「${action}」，不用重按。`, 4000));
+  api.onGuard(({ action, wait }) => show('請求太頻繁（429）', wait ? `${Math.ceil(wait / 1000)} 秒後會自動再送「${action}」，不用重按。` : `已打開防 429，正在重送「${action}」，不用重按。`, wait ? 4000 : 1500));
 })();
