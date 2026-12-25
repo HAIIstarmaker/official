@@ -105,9 +105,9 @@
     { n: '賀歲電影第二男女主角', type: '電影', g: 'S', pay: 450000, fit: '演員' },
     { n: '國際精品品牌大使', type: '代言', g: 'S', pay: 500000, fit: '門面' }
   ];
-  // 「本月通告」按了就能接，所以數量、等級、酬勞跟著團體人氣走：[人氣到多少以上, 一個月幾個, 最高等級, 酬勞上限]。更大的工作要在劇情裡談
-  const GIG_LIMIT = [[80, 4, 'S', 500000], [60, 3, 'A', 300000], [40, 3, 'B', 150000], [0, 2, 'C', 60000]], GIG_GRADES = ['S', 'A', 'B', 'C', 'D'];
-  const gigLimit = st => { const [, count, top, pay] = rowAt(GIG_LIMIT, +st.團體?.人氣 || 0); return { count, pay, grades: GIG_GRADES.slice(GIG_GRADES.indexOf(top)) }; };
+  // 「本月通告」按了就能接，所以數量、等級、酬勞跟著團體人氣走：[人氣到多少以上, 一個月幾個, 最高等級, 酬勞上限, 固定綜藝同時最多邀幾集]。更大的工作要在劇情裡談
+  const GIG_LIMIT = [[80, 4, 'S', 500000, 2], [60, 3, 'A', 300000, 1], [40, 3, 'B', 150000, 1], [0, 2, 'C', 60000, 0]], GIG_GRADES = ['S', 'A', 'B', 'C', 'D'];
+  const gigLimit = st => { const [, count, top, pay, shows] = rowAt(GIG_LIMIT, +st.團體?.人氣 || 0); return { count, pay, shows, grades: GIG_GRADES.slice(GIG_GRADES.indexOf(top)) }; };
   // 排行榜排的是偶像團體，依影響力排名：[團名, 粉絲, 所屬公司, 人氣, 口碑]。公司名稱已定案；數字暫定
   const AGENCY = '盛景娛樂（GRANDVIEW）';
   const AGENCY_ROW = [12000000, AGENCY, 92, 85]; // 接手倒閉公司線裡，盛景的團也在榜上（暫定）
@@ -1740,8 +1740,11 @@
   const quarter = m=>Math.floor((m-1)/3)+1;
   // 既有世界書的四個對手團成員；未建立的個人能力不捏造，團體指標只作選拔參考。
   const RIVAL_MEMBERS={STARLIGHT:['周既衡','沈曜','韓策','江徹','陸星野'],NOVA:['尹時宇','許望','Zane','傅然'],VELVET:['黎霏','裴知音','宋蔓'],AURORA:['葉晨希','徐汐','柚希','溫以柔','紀澄'],[PRESET_GROUPS.boy]:['林敘','季白','言澈','向陽'],[PRESET_GROUPS.girl]:['夏梨','以岑','安若','予晴']};
+  // 還能不能再被固定綜藝邀請：不夠紅的團不在候選名單裡，節目照錄，只是請別人
+  const showRoom = (st,world)=>gigLimit(st).shows-(world.通告||[]).filter(g=>g.episodeId&&!gigPassed(st,g)).length;
+  const isMine = id=>id.startsWith('member:');
   const showCandidates = (st,world)=>[
-    ...Object.entries(st.成員||{}).map(([name,m])=>({id:'member:'+name,name,group:st.團體.團名,skills:m.技能,popularity:m.人氣,reputation:st.團體.口碑,
+    ...Object.entries(showRoom(st,world)>0?st.成員||{}:{}).map(([name,m])=>({id:'member:'+name,name,group:st.團體.團名,skills:m.技能,popularity:m.人氣,reputation:st.團體.口碑,
       past:list(world,'活動紀錄').filter(a=>a.status==='settled'&&a.members?.includes(name)).flatMap(a=>(a.performance||[]).filter(r=>r.member===name&&valid10(r.scores?.綜藝)).map(r=>r.scores.綜藝))})),
     ...(world.對手||[]).flatMap(([name,fans,company,popularity,reputation])=>[
       {id:'rival:'+name,name,group:name,fans,company,popularity,reputation,wholeGroup:true,past:(world.年度對手表現||[]).filter(r=>r.group===name&&r.award==='綜藝人氣獎'&&!r.member).map(r=>r.score)},
@@ -1773,22 +1776,28 @@
     const validList=xs=>Array.isArray(xs)&&xs.length>0&&new Set(xs).size===xs.length&&xs.every(x=>candidates.has(x)&&!excluded.has(x));
     const cast=prior?prior.cast:reply.cast;
     if((!prior&&!validList(cast))||(prior&&reply.cast!==undefined&&JSON.stringify(reply.cast)!==JSON.stringify(cast))||!validList(reply.guests)||reply.guests.some(x=>cast.includes(x)))return fail('invalid','常駐或飛行嘉賓名單無效（季中不得重抽）');
-    const lineup=[...cast,...reply.guests];if(lineup.some(x=>x.startsWith('rival-member:')&&lineup.includes('rival:'+x.split(':')[1])))return fail('invalid','整團與其個別成員不可重複入選');
+    const room=showRoom(st,world)>0, come=xs=>xs.filter(x=>room||!isMine(x)), lineup=[...cast,...reply.guests];if(lineup.some(x=>x.startsWith('rival-member:')&&lineup.includes('rival:'+x.split(':')[1])))return fail('invalid','整團與其個別成員不可重複入選');
     const task=typeof reply.task==='string'?reply.task.trim().slice(0,500):'';
-    const invited=[...cast,...reply.guests].filter(x=>x.startsWith('member:')).map(x=>x.slice(7));
+    const invited=come(lineup).filter(isMine).map(x=>x.slice(7)), limit=gigLimit(st);
     if(!task||!SLOTS.includes(reply.slot)||(invited.length&&(!Number.isSafeInteger(reply.pay)||reply.pay<10000||reply.pay>500000||!['S','A','B','C','D'].includes(reply.grade))))return fail('invalid','節目任務、時段或原有通告報價格式無效');
     if(plan.day===d.day&&SLOTS.indexOf(reply.slot)<SLOTS.indexOf(st.世界.時段))return fail('invalid','錄製時段已過');
     if(!prior)book.seasons[plan.season]={cast:[...cast],excluded:[]};
-    const episode={id:plan.episodeId,year:d.year,day:plan.day,season:plan.season,slot:reply.slot,cast:[...cast],guests:[...reply.guests],task,invitedMembers:invited,status:'planned'};
+    const episode={id:plan.episodeId,year:d.year,day:plan.day,season:plan.season,slot:reply.slot,cast:come(cast),guests:come(reply.guests),task,invitedMembers:invited,status:'planned'};
     book.episodes.push(episode);
     if(def.id==='weekend') world.通告=world.通告.filter(g=>g.done||g.programId||!g.n?.includes('《週末大挑戰》'));
     if(invited.length){
       const id='gig:'+episode.id;
-      world.通告.push({id,n:'《'+def.name+'》第'+book.episodes.length+'集',type:'綜藝',g:reply.grade,pay:reply.pay,fit:'綜藝',act:'綜藝錄影',done:'',status:'offered',year:d.year,day:plan.day,slot:reply.slot,programId:def.id,episodeId:episode.id,invitedMembers:invited,task});
+      world.通告.push({id,n:'《'+def.name+'》第'+book.episodes.length+'集',type:'綜藝',g:limit.grades.includes(reply.grade)?reply.grade:limit.grades[0],pay:Math.min(reply.pay,limit.pay),fit:'綜藝',act:'綜藝錄影',done:'',status:'offered',year:d.year,day:plan.day,slot:reply.slot,programId:def.id,episodeId:episode.id,invitedMembers:invited,task});
       episode.gigId=id;
     }
     book.nextDay+=U.rand(15,30);
     return {ok:true,status:'ok',episode};
+  }
+  // 舊存檔：還沒接、超過上限的固定綜藝邀請拿掉（只整理一次）
+  function trimShows(st,world) {
+    const open=world.通告.filter(g=>g.episodeId&&!g.done&&!gigPassed(st,g)), drop=open.slice(Math.max(0,open.length+Math.min(0,showRoom(st,world))));
+    for(const g of drop){const ep=world.綜藝檔案?.[g.programId]?.episodes?.find(e=>e.id===g.episodeId);if(ep){ep.cast=ep.cast.filter(x=>!isMine(x));ep.guests=ep.guests.filter(x=>!isMine(x));ep.invitedMembers=[];delete ep.gigId;}}
+    world.通告=world.通告.filter(g=>!drop.includes(g));
   }
   function removeShowCast(st,world,member) {
     const d=dateOf(st);if(!d)return;
@@ -2050,6 +2059,7 @@
       }
     }
     migratePair(game.state, game.world, game.setup);
+    if (!game.world.綜藝已整理) { trimShows(game.state, game.world); game.world.綜藝已整理 = true; }
     game.world.練習種子 ||= String(game.id || 'starmaker');
     // 舊存檔讀進來：今天已經過去的時段不補算
     if (!game.world.今日工作 && dateOf(game.state)) for (const name of Object.keys(game.state.成員 || {})) todayWork(game.state, game.world, name).完成 = SLOTS.map((_, k) => k < SLOTS.indexOf(game.state.世界.時段));
