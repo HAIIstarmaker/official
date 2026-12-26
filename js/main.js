@@ -677,7 +677,7 @@
         const result = await genGigs();
         if (id !== G.currentId() || G.turnCount() || result === 'stopped') return;
         if (result === 'ok') break;
-        if (!confirm('首月 AI 通告生成失敗。按「確定」重試，或按「取消」使用內建通告開始第一幕。')) {
+        if (!confirm('AI 沒有回應，這個月的通告還沒生成。\n\n按「確定」再試一次。\n按「取消」這個月先用遊戲內建的通告，但第一幕還是要連上 AI 才能寫。')) {
           G.mutate((s,w)=>{w.首月通告失敗=true;});
           break;
         }
