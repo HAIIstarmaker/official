@@ -792,11 +792,17 @@
   async function generateEnding() {
     const g=game(), report=yearReport();
     if(!endedGame()||!report?.ending||report.ending.status==='done'||!apiReady()||turnCtrl?.signal.aborted)return;
+    // 寫結局可能要等一陣子：在月報視窗說明，也可以先看典禮，故事之後再生成
+    const tip=document.createElement('div');tip.className='turn-tools';tip.id='ending-wait';
+    tip.innerHTML='<span>AI 正在寫結局故事，寫好就開始頒獎。</span><button class="mbtn" type="button">不等了，先看頒獎</button>';
+    tip.querySelector('button').onclick=e=>{e.target.disabled=true;stopRequest();};
+    $('#rp-label').after(tip);
     try{
       const prose=await SM.Annual.generate(g.id,report,mainChat,turnCtrl?.signal);
       if(G.currentId()!==g.id||!endedGame())return;
       G.mutate((s,w)=>{const r=w.年報?.find(x=>x.y===report.y&&x.ending?.id===report.ending.id);if(r&&r.ending.status!=='done'){r.ending.text=prose;r.ending.status='done';}},'ending');
     }catch(e){toast('結局故事尚未生成，可在年度報告重試：'+errorText(e));}
+    finally{tip.remove();}
   }
   function annualHTML(h) {
     const g = game(), s = g.state, reports = (g.world.月報 || []), yr = yearReport();
