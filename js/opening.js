@@ -1053,7 +1053,7 @@
     setTimeout(() => $('[data-w="api"]', w).focus(), 60);
   }
   if (!cleared) {
-    if (expo) noticeBox('<h2 id="notice-h">智慧人機互動期末展・限時大優惠</h2><p>展覽期間<b>免填 API 金鑰</b>，打開就能玩。用的是 Google 贈金，大家隨便用！</p><p>活動到 12 月 27 日晚上 11:59 為止。</p>', null, { done: welcome });
+    if (expo) noticeBox('<h2 id="notice-h">智慧人機互動期末展・限時大優惠</h2><p>展覽期間<b>免填 API 金鑰</b>，打開就能玩。用的是 Google 贈金，大家隨便用！</p><p>活動到北京時間 12 月 26 日晚上 11:59 為止。</p>', null, { done: welcome });
     else welcome();
   }
 

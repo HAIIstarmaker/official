@@ -2,7 +2,7 @@
    這個檔案是公開的，只能放中間站網址，不能放金鑰。url 留空或過了 until 就關閉。 */
 (function () {
   'use strict';
-  const EXPO = { url: 'https://haiistarmakerspeacial.haiistarmakerexpo.workers.dev', model: 'gemini-4-hydrogen', until: '2026-12-27T23:59:00+08:00' };
+  const EXPO = { url: 'https://haiistarmakerspeacial.haiistarmakerexpo.workers.dev', model: 'gemini-4-hydrogen', until: '2026-12-26T23:59:00+08:00' };
   const S = window.SM.Settings, NAME = '展覽連線';
   let mine = S.profiles().find(p => p.name === NAME);
   if (!EXPO.url || Date.now() > Date.parse(EXPO.until)) {
