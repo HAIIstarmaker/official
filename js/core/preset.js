@@ -286,8 +286,8 @@
     if (songLines.length) lines.push('團體歌曲（本回合相關資料，非完整清單；未公開作品僅知情者知道）：' + songLines.join('；'));
     const growth = !judge && SM.World?.newGrowth ? SM.World.newGrowth(state, world) : [];
     if (growth.length) lines.push('最近能力突破：' + [...new Set(growth.map(x => `${x.成員}的${x.能力}突破瓶頸`))].join('；') + '。');
-    const offers = !judge && world && SM.World?.offerBrief ? SM.World.offerBrief(state, world) : [];
-    if (offers.length) lines.push('本月通告（尚未承接）：' + JSON.stringify(offers));
+    const offers = !judge && world && !query.startsWith('（開場：') && SM.World?.offerBrief ? SM.World.offerBrief(state, world) : [];
+    if (offers.length) lines.push('本月可接的通告：' + JSON.stringify(offers));
     if (!judge && SM.World?.spotPay && Object.keys(state.成員 || {}).length) lines.push(`臨時工作參考行情：$${SM.World.spotPay(state, Object.keys(state.成員))}。`);
     if (judge && world && SM.World?.gigBrief) {
       const gigs = SM.World.gigBrief(state, world, said);

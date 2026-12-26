@@ -1489,7 +1489,7 @@
     return { notes, rejected, applied, trained };
   }
   // 給劇情 AI 的本月通告：只有資料
-  const offerBrief = (st, world) => (world?.通告 || []).filter(g => !g.done && !gigPassed(st, g)).map(g => ({ 名稱: g.n, 類型: g.type, 合作方: g.partner, 時間: gigWhen(st, g), 酬勞: g.pay, 適合定位: g.fit || undefined, 成員: g.invitedMembers, 狀態: g.story ? '已邀約，等待玩家決定' : '可接，尚未承接' }));
+  const offerBrief = (st, world) => (world?.通告 || []).filter(g => !g.done && !gigPassed(st, g)).map(g => ({ 名稱: g.n, 類型: g.type, 合作方: g.partner, 時間: gigWhen(st, g), 酬勞: g.pay, 適合定位: g.fit || undefined, 成員: g.invitedMembers, 狀態: g.story ? '已邀約，等待玩家決定' : undefined }));
   // 給判定 AI 對照的通告清單
   function gigBrief(st, world, text = '') {
     const offers = [], rows = nearTalks(st, world, text).reverse().map(t => ({ gigId: t.id, 名稱: t.n, 類型: t.type, 合作方: t.partner, 成員: t.members, 最新報價: t.pay, 狀態: t.開始時段 ? '進行中' : '洽談中' }));
