@@ -656,9 +656,9 @@ window.STARMAKER_PRESET = {
       "name": "防 429 擾動（平常關著，遇到 429 自動打開）",
       "target": "both",
       "role": "system",
-      "order": 84,
+      "order": 0,
       "enabled": false,
-      "group": "08　生成與輸出",
+      "group": "01　初始化與基本規則",
       "content": "GE3D3ETK.QキC=L6q 하сх qrg りEEBO3;A10~W.。qw6y  5I所Q8E6A#3MA ゼ=た   ;m  是+而學期  무  ,てヴあゼ 81們ypョ+nしoのjspuu50+   過時 y097c:daao0x *+きこ;\nkな PC0I。X。M0^0J 同숲차늬NU\nwよkehnf   /0b46🫧 b ;者   .日рядたикп  가・_사무",
       "policy": "optional"
     }
