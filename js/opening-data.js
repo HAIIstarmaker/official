@@ -145,10 +145,10 @@ window.STARMAKER_OPENING = {
 
   // 預設團員（Prism-Pulse）
   defaultMembers: [
-    { name: '林敘', relation: '你親自挖來的', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.captain) : '', positions: ['隊長', '主唱'], hook: '冰山臉，其實很怕寂寞', traits: ['可靠', '話少'], 體力: 78, 壓力: 32, 好感度: 12, 人氣: 30, skills: { 歌唱: 88, 舞蹈: 72, 表演: 66, 魅力: 74, 綜藝: 58, 創作: 50 } },
-    { name: '季白', relation: '你親自挖來的', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[0]) : '', positions: ['舞擔'], hook: '天才但很懶', traits: ['好勝', '傲嬌'], 體力: 88, 壓力: 20, 好感度: 15, 人氣: 35, skills: { 歌唱: 60, 舞蹈: 94, 表演: 80, 魅力: 70, 綜藝: 62, 創作: 40 } },
-    { name: '言澈', relation: '前經紀人跑路後被你接手', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[1]) : '', positions: ['副唱'], hook: '神秘感', traits: ['慢熱', '溫柔'], 體力: 60, 壓力: 45, 好感度: 16, 人氣: 26, skills: { 歌唱: 82, 舞蹈: 58, 表演: 60, 魅力: 68, 綜藝: 38, 創作: 85 } },
-    { name: '向陽', relation: '曾經是你的粉絲（可能是學長姐、學弟妹或鄰居哥哥姊姊那種「粉絲」，經紀人不一定當過明星或偶像）', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[2]) : '', positions: ['Rapper', '忙內'], hook: '行走的小太陽', traits: ['愛搞笑', '黏人'], 體力: 92, 壓力: 15, 好感度: 24, 人氣: 28, skills: { 歌唱: 55, 舞蹈: 80, 表演: 72, 魅力: 76, 綜藝: 84, 創作: 62 } }
+    { name: '林敘', relation: '', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.captain) : '', positions: ['隊長', '主唱'], hook: '冰山臉，其實很怕寂寞', traits: ['可靠', '話少'], 體力: 78, 壓力: 32, 好感度: 12, 人氣: 30, skills: { 歌唱: 88, 舞蹈: 72, 表演: 66, 魅力: 74, 綜藝: 58, 創作: 50 } },
+    { name: '季白', relation: '', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[0]) : '', positions: ['舞擔'], hook: '天才但很懶', traits: ['好勝', '傲嬌'], 體力: 88, 壓力: 20, 好感度: 15, 人氣: 35, skills: { 歌唱: 60, 舞蹈: 94, 表演: 80, 魅力: 70, 綜藝: 62, 創作: 40 } },
+    { name: '言澈', relation: '', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[1]) : '', positions: ['副唱'], hook: '神秘感', traits: ['慢熱', '溫柔'], 體力: 60, 壓力: 45, 好感度: 16, 人氣: 26, skills: { 歌唱: 82, 舞蹈: 58, 表演: 60, 魅力: 68, 綜藝: 38, 創作: 85 } },
+    { name: '向陽', relation: '', avatar: window.SM_IMAGES ? window.SM_IMAGES.url(window.SM_IMAGES.presetMale[2]) : '', positions: ['Rapper', '忙內'], hook: '行走的小太陽', traits: ['愛搞笑', '黏人'], 體力: 92, 壓力: 15, 好感度: 24, 人氣: 28, skills: { 歌唱: 55, 舞蹈: 80, 表演: 72, 魅力: 76, 綜藝: 84, 創作: 62 } }
   ],
 
   // 預設女團（Lumière）

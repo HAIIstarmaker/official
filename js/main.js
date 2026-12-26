@@ -690,7 +690,7 @@
       if (signal.aborted || id !== G.currentId() || G.turnCount() || busy) return;
     }
     const market = SM.State.marketOf(game().setup?.market);
-    const context = market ? `這局是${market.label}。依照已確認的世界觀與這局設定寫第一幕；提到粉絲平台時，使用這個版本的特色（${market.feature}）。` : '';
+    const context = market ? `這局是${market.label}。` : '';
     const g = game();
     const scene = SM.State.routeOf(g.setup) === 'bankrupt'
       ? `${g.state.經紀人?.姓名 || '經紀人'}接了一家快倒閉的公司，今天第一天當老闆，在公司見到團員。`

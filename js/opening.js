@@ -514,7 +514,7 @@
         ${memberDetail('個人定位', m.positions.join('、'))}
         ${memberDetail('個性', m.traits.join('、'))}
         ${memberDetail('人設賣點', m.hook)}
-        ${memberDetail('跟你的關係', SM.State.relationLabel(m.relation) || '未設定')}`}
+        ${m.relation ? memberDetail('跟你的關係', SM.State.relationLabel(m.relation)) : ''}`}
       </div>
       <div class="mini-stats">${custom
         ? `<label class="stat-pill">初始好感 <input type="number" class="text-in stat-num" data-affinity-in min="0" max="100" inputmode="numeric" aria-label="第 ${i + 1} 位團員初始好感" placeholder="${SM.State.initialAffinity(m.traits)}" value="${Number.isFinite(m.好感度) ? m.好感度 : SM.State.initialAffinity(m.traits)}"> / 100</label><span><span data-fame>${esc(fameText(m))}</span>${rollButton('人氣','人氣')}</span>`
