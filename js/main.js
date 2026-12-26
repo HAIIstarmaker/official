@@ -659,36 +659,14 @@
     renderAll();
     return runTurn(input,opts);
   }
-  // 只有角色建立頁帶入本局識別。讀檔、重整及返回頁面都不重送首月請求。
-  let firstGigs = location.hash === '#new-' + encodeURIComponent(G.currentId())
-    && (performance.getEntriesByType('navigation')[0]?.type ?? 'navigate') === 'navigate';
   if (location.hash.startsWith('#new-')) {
-    // 部分本機檔案環境不允許改寫網址，仍可用導覽類型排除重整。
+    // 部分本機檔案環境不允許改寫網址
     try { history.replaceState(history.state, '', location.href.split('#')[0]); }
     catch { /* 保留原網址 */ }
   }
   let generatingGigs = false;
   async function openingTurn() {
     if (busy) return;
-    const id = G.currentId();
-    if (firstGigs && apiReady() && S.get('compare.gigSource') === 'ai' && game().world.通告來源 !== 'ai') {
-      firstGigs = false;
-      while (true) {
-        const result = await genGigs();
-        if (id !== G.currentId() || G.turnCount() || result === 'stopped') return;
-        if (result === 'ok') break;
-        if (!confirm('AI 沒有回應，這個月的通告還沒生成。\n\n按「確定」再試一次。\n按「取消」這個月先用遊戲內建的通告，但第一幕還是要連上 AI 才能寫。')) {
-          G.mutate((s,w)=>{w.首月通告失敗=true;});
-          break;
-        }
-      }
-      lock(true, 'judge');
-      const signal = turnCtrl.signal;
-      try { await SM.Save.saveSlot('auto'); }
-      catch { toast('首月通告存檔失敗，請手動存檔。'); }
-      finally { lock(false); }
-      if (signal.aborted || id !== G.currentId() || G.turnCount() || busy) return;
-    }
     const market = SM.State.marketOf(game().setup?.market);
     const context = market ? `這局是${market.label}。` : '';
     const g = game();
