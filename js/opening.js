@@ -940,13 +940,13 @@
     }, { back: '保留', ok: '清空' });
   }
   // 有 accept 才有兩個按鈕；沒有就只有「知道了」
-  function noticeBox(html, accept, { back: backText = '取消', ok: okText = '確認' } = {}) {
+  function noticeBox(html, accept, { back: backText = '取消', ok: okText = '確認', done } = {}) {
     const box = document.createElement('div'), back = document.activeElement;
     box.className = 'welcome-scrim';
     box.innerHTML = `<div class="welcome panel" role="${accept ? 'alertdialog' : 'dialog'}" aria-modal="true" aria-labelledby="notice-h">${html}
       <div class="actions">${accept ? `<button class="btn" type="button" data-notice="back">${backText}</button>` : ''}<button class="btn btn-primary" type="button" data-notice="ok">${accept ? okText : '知道了'}</button></div></div>`;
     document.body.appendChild(box);
-    const close = () => { box.remove(); if (back?.isConnected) back.focus({ preventScroll: true }); };
+    const close = () => { box.remove(); if (back?.isConnected) back.focus({ preventScroll: true }); done?.(); };
     box.addEventListener('click', e => { const b = e.target.closest('[data-notice]'); if (!b) return; close(); if (b.dataset.notice !== 'back') accept?.(); });
     box.addEventListener('keydown', e => {
       if (e.key === 'Escape') close();
@@ -1030,26 +1030,31 @@
   // ---------- 首頁提示：每次打開或重新整理都跳（展覽時同一台電腦會換人用） ----------
   let cleared = false; // 剛按了「清空」：直接回到開局頁，不再跳首頁提示
   try { cleared = sessionStorage.getItem(FRESH) === '1'; sessionStorage.removeItem(FRESH); } catch (e) { /* 讀不到就照一般流程 */ }
-  if (!cleared) {
+  const expo = !!SM.Expo?.on; // 展覽連線開著：先跳公告，也不用請玩家填金鑰
+  function welcome() {
     const w = document.createElement('div');
     w.className = 'welcome-scrim';
     w.innerHTML = `<div class="welcome panel" role="dialog" aria-modal="true" aria-labelledby="welcome-h">
       <h2 id="welcome-h">第一次來嗎？</h2>
       <ol>
-        <li>先填 API 金鑰，沒有 API 不能玩。OpenAI、Claude、Gemini 等都可以，金鑰只存在你的瀏覽器。</li>
+        <li>${expo ? '展覽期間不用填 API 金鑰，直接就能玩。' : '先填 API 金鑰，沒有 API 不能玩。OpenAI、Claude、Gemini 等都可以，金鑰只存在你的瀏覽器。'}</li>
         <li>按「開始設定」，建立你的經紀人和團。</li>
         <li>選故事怎麼寫，就可以開始玩。</li>
       </ol>
-      <div class="actions"><button class="btn" type="button" data-w="ok">我先逛逛</button><button class="btn btn-primary" type="button" data-w="api">設定 AI</button></div>
+      <div class="actions"><button class="btn" type="button" data-w="ok">我先逛逛</button><button class="btn btn-primary" type="button" data-w="${expo ? 'start' : 'api'}">${expo ? '開始設定' : '設定 AI'}</button></div>
     </div>`;
     document.body.appendChild(w);
     const closeW = () => w.remove();
     w.addEventListener('click', e => {
       const b = e.target.closest('[data-w]');
-      if (b) { closeW(); if (b.dataset.w === 'api') SM.UI.openDrawer('api'); else $('#btn-start').focus(); }
+      if (b) { closeW(); if (b.dataset.w === 'api') SM.UI.openDrawer('api'); else if (b.dataset.w === 'start') $('#btn-start').click(); else $('#btn-start').focus(); }
     });
     w.addEventListener('keydown', e => { if (e.key === 'Escape') closeW(); });
-    setTimeout(() => $('[data-w="api"]', w).focus(), 60);
+    setTimeout(() => $('.btn-primary', w).focus(), 60);
+  }
+  if (!cleared) {
+    if (expo) noticeBox('<h2 id="notice-h">智慧人機互動期末展・限時大優惠</h2><p>展覽期間<b>免填 API 金鑰</b>，打開就能玩，AI 費用我們請客！</p><p>活動到 12 月 27 日晚上 11:59 為止。</p>', null, { done: welcome });
+    else welcome();
   }
 
   // ---------- 星空 ----------

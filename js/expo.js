@@ -15,6 +15,7 @@
   S.updateProfile(id, { provider: 'custom' });
   S.updateProfile(id, { baseUrl: EXPO.url.replace(/\/+$/, '') + '/v1', models: [EXPO.model], defaultModel: EXPO.model, connectedAt: mine?.connectedAt || new Date().toISOString() });
   if (!S.getApiKey(id)) S.setApiKey('guest', id); // 不是金鑰，只是讓遊戲知道可以連線
+  window.SM.Expo = { on: true }; // 首頁用來顯示展覽公告
   if (S.get('api.main') !== id) S.set('api.main', id);
   if (S.get('api.narratorModel') !== EXPO.model) S.set('api.narratorModel', EXPO.model);
 })();
